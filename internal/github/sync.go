@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/yuseferi/goexcali/internal/session"
@@ -19,6 +20,8 @@ type Client struct {
 	BaseURL    string
 	HTTPClient *http.Client
 	Sessions   *session.Manager
+	cacheMu    sync.Mutex
+	cache      map[discoveryKey]discoveryEntry
 }
 
 func NewClient(baseURL string, httpClient *http.Client, sessions *session.Manager) *Client {
@@ -68,17 +71,22 @@ func repoPath(c session.Config) string {
 }
 
 func (c *Client) request(cfg session.Config, method, endpoint string, body any, out any) (int, error) {
+	status, _, err := c.requestWithHeaders(cfg, method, endpoint, body, out)
+	return status, err
+}
+
+func (c *Client) requestWithHeaders(cfg session.Config, method, endpoint string, body any, out any) (int, http.Header, error) {
 	var reader io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 		reader = bytes.NewReader(b)
 	}
 	req, err := http.NewRequest(method, c.BaseURL+endpoint, reader)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+cfg.Token)
 	req.Header.Set("Accept", "application/vnd.github+json")
@@ -88,36 +96,48 @@ func (c *Client) request(cfg session.Config, method, endpoint string, body any, 
 	}
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, nil, friendlyError(cfg, endpoint, 0, "", nil)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return resp.StatusCode, fmt.Errorf("GitHub API: %s: %s", resp.Status, strings.TrimSpace(string(b)))
+		var payload struct {
+			Message string `json:"message"`
+		}
+		_ = json.Unmarshal(b, &payload)
+		if payload.Message == "" {
+			payload.Message = strings.TrimSpace(string(b))
+		}
+		return resp.StatusCode, resp.Header, friendlyError(cfg, endpoint, resp.StatusCode, payload.Message, resp.Header)
 	}
 	if out != nil {
 		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-			return resp.StatusCode, fmt.Errorf("decode GitHub response: %w", err)
+			return resp.StatusCode, resp.Header, fmt.Errorf("decode GitHub response: %w", err)
 		}
 	}
-	return resp.StatusCode, nil
-}
-
-func (c *Client) TestConnection(cfg session.Config) (bool, error) {
-	cfg = session.NormalizeConfig(cfg)
-	_, err := c.request(cfg, http.MethodGet, repoPath(cfg), nil, nil)
-	return err == nil, err
+	return resp.StatusCode, resp.Header, nil
 }
 
 func (c *Client) ListRemoteFiles(cfg session.Config) ([]RemoteFile, error) {
 	cfg = session.NormalizeConfig(cfg)
+	var err error
+	cfg, err = c.resolveBranch(cfg)
+	if err != nil {
+		return nil, err
+	}
 	var contents []content
 	status, err := c.request(cfg, http.MethodGet, repoPath(cfg)+"/contents/"+escapedPath(cfg.Directory)+"?ref="+url.QueryEscape(cfg.Branch), nil, &contents)
-	if status == http.StatusNotFound {
+	if isEmptyRepo(err) {
+		return []RemoteFile{}, nil
+	}
+	if status == http.StatusNotFound && !isBranchError(err) {
+		if _, repoErr := c.getRepository(cfg); repoErr != nil {
+			return nil, repoErr
+		}
 		return []RemoteFile{}, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, c.withDefaultBranch(cfg, err)
 	}
 	files := []RemoteFile{}
 	for _, f := range contents {
@@ -130,10 +150,20 @@ func (c *Client) ListRemoteFiles(cfg session.Config) ([]RemoteFile, error) {
 
 func (c *Client) Pull(cfg session.Config, remotePath string) (session.Session, error) {
 	cfg = session.NormalizeConfig(cfg)
-	var f content
-	_, err := c.request(cfg, http.MethodGet, repoPath(cfg)+"/contents/"+escapedPath(remotePath)+"?ref="+url.QueryEscape(cfg.Branch), nil, &f)
+	var err error
+	cfg, err = c.resolveBranch(cfg)
 	if err != nil {
 		return session.Session{}, err
+	}
+	var f content
+	status, err := c.request(cfg, http.MethodGet, repoPath(cfg)+"/contents/"+escapedPath(remotePath)+"?ref="+url.QueryEscape(cfg.Branch), nil, &f)
+	if err != nil {
+		if status == http.StatusNotFound && !isBranchError(err) && !isEmptyRepo(err) {
+			if _, repoErr := c.getRepository(cfg); repoErr != nil {
+				return session.Session{}, repoErr
+			}
+		}
+		return session.Session{}, c.withDefaultBranch(cfg, err)
 	}
 	if f.Encoding != "base64" {
 		return session.Session{}, fmt.Errorf("unsupported GitHub content encoding %q", f.Encoding)
@@ -172,6 +202,10 @@ func (c *Client) Push(cfg session.Config, id string) (PushResult, error) {
 	if err != nil {
 		return PushResult{}, err
 	}
+	cfg, err = c.resolveBranch(cfg)
+	if err != nil {
+		return PushResult{}, err
+	}
 	remotePath := s.GithubPath
 	if remotePath == "" {
 		remotePath = path.Join(cfg.Directory, slug(s.Title)+".excalidraw")
@@ -179,8 +213,13 @@ func (c *Client) Push(cfg session.Config, id string) (PushResult, error) {
 	endpoint := repoPath(cfg) + "/contents/" + escapedPath(remotePath)
 	var existing content
 	status, err := c.request(cfg, http.MethodGet, endpoint+"?ref="+url.QueryEscape(cfg.Branch), nil, &existing)
-	if err != nil && status != http.StatusNotFound {
-		return PushResult{}, err
+	if err != nil && !(status == http.StatusNotFound && !isBranchError(err)) && !isEmptyRepo(err) {
+		return PushResult{}, c.withDefaultBranch(cfg, err)
+	}
+	if err != nil && status == http.StatusNotFound && !isEmptyRepo(err) {
+		if _, repoErr := c.getRepository(cfg); repoErr != nil {
+			return PushResult{}, repoErr
+		}
 	}
 	if err == nil && existing.Sha == "" {
 		return PushResult{}, fmt.Errorf("GitHub response missing file sha")
@@ -201,11 +240,12 @@ func (c *Client) Push(cfg session.Config, id string) (PushResult, error) {
 	}
 	_, err = c.request(cfg, http.MethodPut, endpoint, body, &response)
 	if err != nil {
-		return PushResult{}, err
+		return PushResult{}, c.withDefaultBranch(cfg, err)
 	}
 	if response.Content.Sha == "" {
 		return PushResult{}, fmt.Errorf("GitHub response missing content sha")
 	}
+	c.clearDiscoveryCache(cfg)
 	if err := c.Sessions.MarkPushed(id, remotePath, response.Content.Sha, s.SceneJSON); err != nil {
 		return PushResult{}, err
 	}

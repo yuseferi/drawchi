@@ -69,7 +69,7 @@ func config(args []js.Value) (session.Config, error) {
 	if err := json.Unmarshal([]byte(s), &c); err != nil {
 		return c, fmt.Errorf("invalid GitHub config: %w", err)
 	}
-	return session.NormalizeConfig(c), nil
+	return c, nil
 }
 
 func main() {
@@ -147,6 +147,27 @@ func main() {
 			return nil, e
 		}
 		return gh.ListRemoteFiles(c)
+	})
+	add("listRepos", func(a []js.Value) (any, error) {
+		token, e := arg(a, 0)
+		if e != nil {
+			return nil, e
+		}
+		return gh.ListRepos(token)
+	})
+	add("listBranches", func(a []js.Value) (any, error) {
+		c, e := config(a)
+		if e != nil {
+			return nil, e
+		}
+		return gh.ListBranches(c)
+	})
+	add("listFolders", func(a []js.Value) (any, error) {
+		c, e := config(a)
+		if e != nil {
+			return nil, e
+		}
+		return gh.ListFolders(c)
 	})
 	add("pullFromGitHub", func(a []js.Value) (any, error) {
 		c, e := config(a)

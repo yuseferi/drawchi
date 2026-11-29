@@ -1,0 +1,264 @@
+package github
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/yuseferi/goexcali/internal/session"
+)
+
+type apiError struct {
+	status  int
+	message string
+	text    string
+}
+
+func (e *apiError) Error() string { return e.text }
+
+func permissionText(header string) string {
+	var permissions []string
+	for _, p := range strings.Split(header, ",") {
+		pair := strings.SplitN(strings.TrimSpace(p), "=", 2)
+		if len(pair) != 2 {
+			continue
+		}
+		name := strings.ReplaceAll(strings.TrimSpace(pair[0]), "_", " ")
+		if name == "" {
+			continue
+		}
+		name = strings.ToUpper(name[:1]) + name[1:]
+		level := strings.TrimSpace(pair[1])
+		switch level {
+		case "write":
+			level = "Read and write"
+		case "read":
+			level = "Read-only"
+		}
+		permissions = append(permissions, name+": "+level)
+	}
+	return strings.Join(permissions, "; ")
+}
+
+func friendlyError(cfg session.Config, endpoint string, status int, message string, headers http.Header) error {
+	lower := strings.ToLower(message)
+	var text string
+	switch {
+	case status == 0:
+		text = "Couldn't reach api.github.com — check your connection or extensions blocking it"
+	case status == http.StatusUnauthorized:
+		text = "Token is invalid, expired, or revoked — create or update your token"
+	case status == http.StatusForbidden && (headers.Get("X-RateLimit-Remaining") == "0" || strings.Contains(lower, "rate limit")):
+		text = "GitHub rate limit exceeded"
+		if seconds, err := strconv.ParseInt(headers.Get("X-RateLimit-Reset"), 10, 64); err == nil && seconds > 0 {
+			text += "; resets at " + time.Unix(seconds, 0).UTC().Format(time.RFC3339)
+		} else {
+			text += "; try again after the rate limit resets"
+		}
+	case status == http.StatusForbidden && (strings.Contains(lower, "resource not accessible by personal access token") || headers.Get("X-Accepted-GitHub-Permissions") != ""):
+		text = "Token lacks a required permission — edit its repository permissions"
+		if p := permissionText(headers.Get("X-Accepted-GitHub-Permissions")); p != "" {
+			text += "; needs " + p
+		}
+	case status == http.StatusNotFound && (strings.Contains(lower, "no commit found for the ref") || strings.Contains(lower, "branch not found")):
+		text = fmt.Sprintf("Branch %s doesn't exist — check the branch name", cfg.Branch)
+	case status == http.StatusNotFound && strings.SplitN(endpoint, "?", 2)[0] == repoPath(cfg):
+		text = "Repository not found or this token can't see it — for fine-grained tokens, add it under Repository access; tokens limited to selected repos don't include repos created later"
+	case status == http.StatusNotFound:
+		text = "GitHub resource not found (404) — check the repository, branch, and path"
+	case status == http.StatusConflict && strings.Contains(lower, "empty"):
+		text = "Repository is empty — push a file to create its first commit"
+	case status == http.StatusConflict:
+		text = "GitHub reported a conflict — refresh the file and retry"
+	case status == http.StatusUnprocessableEntity:
+		text = "GitHub rejected the request (422) — check the branch, file, and repository settings"
+	default:
+		text = fmt.Sprintf("GitHub request failed (%d) — check access and try again", status)
+	}
+	if message != "" {
+		text += " (" + message + ")"
+	}
+	return &apiError{status: status, message: message, text: text}
+}
+
+func isBranchError(err error) bool {
+	var e *apiError
+	if !errors.As(err, &e) || e.status != http.StatusNotFound {
+		return false
+	}
+	msg := strings.ToLower(e.message)
+	return strings.Contains(msg, "no commit found for the ref") || strings.Contains(msg, "branch not found")
+}
+
+func isEmptyRepo(err error) bool {
+	var e *apiError
+	return errors.As(err, &e) && (e.status == http.StatusConflict || e.status == http.StatusNotFound) && strings.Contains(strings.ToLower(e.message), "empty")
+}
+
+type repository struct {
+	FullName      string `json:"full_name"`
+	Private       bool   `json:"private"`
+	DefaultBranch string `json:"default_branch"`
+}
+
+func (c *Client) getRepository(cfg session.Config) (repository, error) {
+	var repo repository
+	_, err := c.request(cfg, http.MethodGet, repoPath(cfg), nil, &repo)
+	return repo, err
+}
+
+func (c *Client) resolveBranch(cfg session.Config) (session.Config, error) {
+	if cfg.Branch != "" {
+		return cfg, nil
+	}
+	repo, err := c.getRepository(cfg)
+	if err != nil {
+		return cfg, err
+	}
+	if repo.DefaultBranch == "" {
+		return cfg, errors.New("GitHub response missing default branch")
+	}
+	cfg.Branch = repo.DefaultBranch
+	return cfg, nil
+}
+
+func (c *Client) withDefaultBranch(cfg session.Config, err error) error {
+	if !isBranchError(err) {
+		return err
+	}
+	repo, lookupErr := c.getRepository(cfg)
+	if lookupErr != nil || repo.DefaultBranch == "" {
+		return err
+	}
+	return fmt.Errorf("%s; use the default branch %s", err, repo.DefaultBranch)
+}
+
+type ConnectionCheck struct {
+	ID      string `json:"id"`
+	Status  string `json:"status"`
+	Message string `json:"message"`
+	Hint    string `json:"hint"`
+}
+
+type ConnectionReport struct {
+	OK              bool              `json:"ok"`
+	Login           string            `json:"login"`
+	RepoFullName    string            `json:"repoFullName"`
+	Private         bool              `json:"private"`
+	DefaultBranch   string            `json:"defaultBranch"`
+	Branch          string            `json:"branch"`
+	EmptyRepo       bool              `json:"emptyRepo"`
+	Checks          []ConnectionCheck `json:"checks"`
+	SuggestedConfig *session.Config   `json:"suggestedConfig"`
+}
+
+func (c *Client) TestConnection(input session.Config) (report ConnectionReport, err error) {
+	cfg := session.NormalizeConfig(input)
+	if cfg.Token == "" || cfg.Owner == "" || cfg.Repo == "" {
+		return report, errors.New("GitHub token, owner, and repository are required")
+	}
+	report = ConnectionReport{OK: true, Branch: cfg.Branch, Checks: []ConnectionCheck{
+		{ID: "token", Status: "skip", Message: "Skipped because a previous check failed"},
+		{ID: "repo", Status: "skip", Message: "Skipped because a previous check failed"},
+		{ID: "branch", Status: "skip", Message: "Skipped because a previous check failed"},
+		{ID: "write", Status: "skip", Message: "Skipped because a previous check failed"},
+	}}
+	defer func() {
+		if cfg != input {
+			suggested := cfg
+			report.SuggestedConfig = &suggested
+		}
+	}()
+	fail := func(i int, message, hint string) {
+		report.OK = false
+		report.Checks[i] = ConnectionCheck{ID: report.Checks[i].ID, Status: "fail", Message: message, Hint: hint}
+	}
+	pass := func(i int, message string) {
+		report.Checks[i] = ConnectionCheck{ID: report.Checks[i].ID, Status: "pass", Message: message}
+	}
+	var user struct {
+		Login string `json:"login"`
+	}
+	if _, err := c.request(cfg, http.MethodGet, "/user", nil, &user); err != nil {
+		fail(0, "Could not authenticate token", err.Error())
+		return report, nil
+	}
+	if user.Login == "" {
+		fail(0, "Could not identify token owner", "GitHub returned no login; try again")
+		return report, nil
+	}
+	report.Login = user.Login
+	pass(0, "Signed in as "+user.Login)
+	repo, err := c.getRepository(cfg)
+	if err != nil {
+		hint := err.Error()
+		if !strings.EqualFold(cfg.Owner, user.Login) {
+			hint += "; for organization repositories, check organization token approval"
+		}
+		fail(1, "Could not access repository", hint)
+		return report, nil
+	}
+	report.RepoFullName, report.Private, report.DefaultBranch = repo.FullName, repo.Private, repo.DefaultBranch
+	visibility := "public"
+	if repo.Private {
+		visibility = "private"
+	}
+	pass(1, fmt.Sprintf("%s (%s), default branch %s", repo.FullName, visibility, repo.DefaultBranch))
+	branch := cfg.Branch
+	if branch == "" {
+		branch = repo.DefaultBranch
+	}
+	report.Branch = branch
+	if branch == "" {
+		fail(2, "Could not determine the default branch", "Specify a branch or check the repository settings")
+		return report, nil
+	}
+	status, branchErr := c.request(cfg, http.MethodGet, repoPath(cfg)+"/branches/"+url.PathEscape(branch), nil, nil)
+	if branchErr != nil {
+		if status != http.StatusNotFound {
+			fail(2, "Could not check branch "+branch, branchErr.Error())
+			return report, nil
+		}
+		status, commitsErr := c.request(cfg, http.MethodGet, repoPath(cfg)+"/commits?per_page=1", nil, nil)
+		if status == http.StatusConflict {
+			report.EmptyRepo = true
+			report.Checks[2] = ConnectionCheck{ID: "branch", Status: "warn", Message: "Repository is empty; first push will create " + branch}
+			report.Checks[3] = ConnectionCheck{ID: "write", Status: "skip", Message: "Verified on first push"}
+			return report, nil
+		}
+		if commitsErr != nil {
+			fail(2, "Could not check whether repository is empty", commitsErr.Error())
+			return report, nil
+		}
+		hint := "Check the branch name"
+		if repo.DefaultBranch != "" {
+			hint = "Use the default branch " + repo.DefaultBranch
+			cfg.Branch = repo.DefaultBranch
+		}
+		fail(2, "Branch "+branch+" doesn't exist", hint)
+		return report, nil
+	}
+	pass(2, "Branch "+branch+" exists")
+	status, writeErr := c.request(cfg, http.MethodPost, repoPath(cfg)+"/git/blobs", map[string]string{"content": "goexcali connection check", "encoding": "utf-8"}, nil)
+	if writeErr != nil {
+		if status == http.StatusForbidden {
+			var apiErr *apiError
+			if errors.As(writeErr, &apiErr) && !strings.Contains(strings.ToLower(apiErr.text), "rate limit") {
+				fail(3, "Token is read-only for this repo", "Edit the token: Repository permissions → Contents: Read and write; "+writeErr.Error())
+				return report, nil
+			}
+		}
+		fail(3, "Could not verify write access", writeErr.Error())
+		return report, nil
+	}
+	if status != http.StatusCreated {
+		fail(3, "Could not verify write access", "GitHub did not create the test blob; check repository permissions")
+		return report, nil
+	}
+	pass(3, "Token can write contents")
+	return report, nil
+}

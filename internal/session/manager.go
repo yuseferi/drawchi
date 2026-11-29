@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -54,12 +55,26 @@ type Config struct {
 }
 
 func NormalizeConfig(c Config) Config {
+	c.Token = strings.TrimSpace(c.Token)
 	c.Owner = strings.TrimSpace(c.Owner)
-	c.Repo = strings.TrimSpace(c.Repo)
-	c.Branch = strings.TrimSpace(c.Branch)
-	if c.Branch == "" {
-		c.Branch = "main"
+	c.Repo = strings.TrimSuffix(strings.TrimSpace(c.Repo), ".git")
+	owner := c.Owner
+	validOwner := !strings.Contains(owner, "://") && !strings.Contains(owner, "@")
+	if strings.HasPrefix(owner, "git@github.com:") {
+		owner = strings.TrimPrefix(owner, "git@github.com:")
+		validOwner = true
+	} else if u, err := url.Parse(owner); err == nil && u.Scheme == "https" && strings.EqualFold(u.Host, "github.com") {
+		owner = strings.TrimPrefix(u.Path, "/")
+		validOwner = true
 	}
+	parts := strings.Split(strings.Trim(owner, "/"), "/")
+	if validOwner && len(parts) >= 2 && parts[0] != "" && parts[1] != "" {
+		repo := strings.TrimSuffix(parts[1], ".git")
+		if c.Repo == "" || strings.EqualFold(c.Repo, repo) {
+			c.Owner, c.Repo = parts[0], repo
+		}
+	}
+	c.Branch = strings.TrimSpace(c.Branch)
 	c.Directory = strings.Trim(strings.TrimSpace(c.Directory), "/")
 	if c.Directory == "" {
 		c.Directory = "diagrams"

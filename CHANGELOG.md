@@ -8,6 +8,19 @@ Conventional Commit messages. Each release's notes are on the
 
 ## Unreleased
 
+### Changed
+
+- GitHub settings accept `owner/repo` or a pasted repository URL. The branch defaults to the
+  repository's default branch instead of always `main`.
+- Repository, Branch, and Folder in GitHub settings autocomplete from the repos, branches,
+  and folders the token can access.
+- Test Connection checks the token, repository, branch, and write access separately and
+  suggests a fix for each failure, such as switching to the default branch.
+- GitHub errors now explain what to change, for example adding the repo to a fine-grained
+  token, instead of showing only GitHub's raw message.
+
+## v0.1.0
+
 ### Added
 
 - Multi-session Excalidraw workspace: create, rename, delete, and switch sessions. Edits

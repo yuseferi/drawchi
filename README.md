@@ -75,9 +75,11 @@ See [docs/deployment.md](docs/deployment.md).
 1. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new)
    limited to the repository you want to use, with **Repository permissions → Contents: Read and write**.
    No other permission is needed.
-2. In GoExcali, open **GitHub Settings** (the sliders icon in the top bar). Enter the token,
-   the owner and repo, the branch (default `main`), and the folder (default `diagrams`).
-3. Click **Test Connection**, then **Save**.
+2. In GoExcali, open **GitHub Settings** (the sliders icon in the top bar). Paste the token and
+   the repository (`owner/repo` or its github.com URL). Leave the branch empty to use the repo's
+   default branch. The folder defaults to `diagrams`.
+3. Click **Test Connection**. It checks the token, the repository, the branch, and write access
+   separately, and tells you how to fix whichever check fails. Then click **Save**.
 
 | Action | What happens |
 |---|---|

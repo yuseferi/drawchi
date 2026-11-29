@@ -30,7 +30,7 @@ Clearing site data for the origin removes all of it.
 | To | When | What is sent |
 |---|---|---|
 | The host serving GoExcali | Page load | Ordinary requests for static files (HTML, JS, CSS, `goexcali.wasm`) |
-| `api.github.com` | Test Connection, listing, pull, push | Your token in the `Authorization` header; scene content on push |
+| `api.github.com` | Test Connection, listing, pull, push | Your token in the `Authorization` header; scene content on push. Test Connection also uploads one tiny unreferenced blob to check write access |
 
 Nothing else. Excalidraw's own collaboration and sharing backends are not used. Fonts and
 assets come from the deployed bundle.

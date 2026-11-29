@@ -21,6 +21,10 @@ func TestPushNewAndUpdate(t *testing.T) {
 				t.Fatal(err)
 			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/repos/owner/repo" {
+					fmt.Fprint(w, `{"default_branch":"main"}`)
+					return
+				}
 				if r.URL.Path != "/repos/owner/repo/contents/diagrams/my-diagram.excalidraw" {
 					t.Errorf("path = %s", r.URL.Path)
 				}
@@ -61,7 +65,7 @@ func TestPushNewAndUpdate(t *testing.T) {
 			}))
 			defer server.Close()
 			c := NewClient(server.URL, server.Client(), m)
-			res, err := c.Push(session.Config{Owner: "owner", Repo: "repo", Token: "token"}, s.ID)
+			res, err := c.Push(session.Config{Owner: "owner", Repo: "repo", Token: "token", Branch: "main"}, s.ID)
 			if err != nil || res.Sha != "new" || res.CommitURL != "https://github.com/commit" {
 				t.Fatalf("push: %#v %v", res, err)
 			}
@@ -77,6 +81,8 @@ func TestListAndPull(t *testing.T) {
 	m := session.NewManager(session.NewMemoryStore(), session.NewMemoryStore())
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/repos/o/r":
+			fmt.Fprint(w, `{"default_branch":"main"}`)
 		case "/repos/o/r/contents/diagrams":
 			fmt.Fprint(w, `[{"name":"a.excalidraw","path":"diagrams/a.excalidraw","type":"file","sha":"abc","size":10,"html_url":"https://example.com/a"},{"name":"note.txt","type":"file"},{"name":"folder.excalidraw","type":"dir"}]`)
 		case "/repos/o/r/contents/missing":

@@ -1,0 +1,97 @@
+# Bridge API reference
+
+The Go engine registers `window.goexcali` once the Wasm module starts. The contract lives in
+[`web/src/types/goexcali.d.ts`](../web/src/types/goexcali.d.ts). If this page and that file
+disagree, the file wins.
+
+Every method returns a `Promise<Result<T>>` that resolves and never rejects for domain errors:
+
+```ts
+interface Result<T> { ok: boolean; data: T | null; error: string }
+```
+
+String arguments are required. Passing a non-string returns
+`{ ok: false, error: "argument N must be a string" }`.
+
+## Types
+
+```ts
+type SyncStatus = "local" | "synced" | "modified";
+
+interface SessionMeta {
+  id: string;          // 32 hex chars, random
+  title: string;
+  createdAt: string;   // RFC 3339, UTC
+  updatedAt: string;   // RFC 3339, UTC
+  githubPath: string;  // "" until first push/pull, e.g. "diagrams/system-overview.excalidraw"
+  githubSha: string;   // last known blob sha, "" if none
+  syncStatus: SyncStatus;
+}
+
+interface Session extends SessionMeta { sceneJSON: string } // full .excalidraw document
+
+interface GithubConfig { token: string; owner: string; repo: string; branch: string; directory: string }
+interface RemoteFile   { name: string; path: string; sha: string; size: number; htmlUrl: string }
+interface PushResult   { sha: string; commitUrl: string }
+```
+
+## Engine
+
+| Method | Returns | Notes |
+|---|---|---|
+| `version()` | `string` | Release tag the engine was built from (for example `v0.2.0`), or `dev` for local builds |
+
+## Sessions
+
+| Method | Returns | Notes |
+|---|---|---|
+| `listSessions()` | `SessionMeta[]` | Always an array, empty when there are no sessions |
+| `createSession(title)` | `Session` | Starts with an empty scene. Status `local` |
+| `loadSession(id)` | `Session` | Reads metadata from `localStorage` and the scene from IndexedDB |
+| `saveSession(id, sceneJSON)` | `SessionMeta` | Rejects JSON without `"type": "excalidraw"`. Sets `modified` if the session has a `githubSha` and the content changed |
+| `renameSession(id, newTitle)` | `SessionMeta` | Does not rename the remote file. `githubPath` stays as it is |
+| `deleteSession(id)` | `null` | Removes the index entry and the IndexedDB scene. Never touches GitHub |
+
+## GitHub
+
+Each GitHub method takes the settings as a JSON string, so pass `JSON.stringify(config)`.
+An empty `branch` falls back to `main` and an empty `directory` to `diagrams`. Leading and
+trailing slashes in `directory` are trimmed.
+
+| Method | Returns | Notes |
+|---|---|---|
+| `getGithubConfig()` | `GithubConfig \| null` | `null` until settings are saved |
+| `setGithubConfig(configJSON)` | `null` | Normalizes the settings and saves them to `localStorage` |
+| `testConnection(configJSON)` | `boolean` | `GET /repos/{owner}/{repo}`. A 401, 403, or 404 comes back as `ok: false` with GitHub's message |
+| `listRemoteFiles(configJSON)` | `RemoteFile[]` | `*.excalidraw` files directly in `directory` on `branch`. A missing folder gives `[]` |
+| `pullFromGitHub(configJSON, remotePath)` | `Session` | Creates a session, or updates the one already linked to `remotePath`. Status `synced` |
+| `pushToGitHub(configJSON, sessionId)` | `PushResult` | Creates or updates the file and stores the new sha. `commitUrl` links to the commit on github.com |
+
+## Example
+
+```ts
+const api = window.goexcali!;
+
+const created = await api.createSession("System overview");
+if (!created.ok) throw new Error(created.error);
+
+await api.saveSession(created.data!.id, JSON.stringify({
+  type: "excalidraw", version: 2, source: "my-script",
+  elements: [], appState: {}, files: {},
+}));
+
+const config = JSON.stringify({ token, owner: "acme", repo: "design", branch: "main", directory: "diagrams" });
+const pushed = await api.pushToGitHub(config, created.data!.id);
+console.log(pushed.ok ? pushed.data!.commitUrl : pushed.error);
+```
+
+The bridge is also handy for scripting from the browser devtools console, for example to
+bulk-import scenes.
+
+## Adding a method
+
+1. Add it to `GoExcaliAPI` in `web/src/types/goexcali.d.ts`.
+2. Implement the logic in `internal/` with host tests.
+3. Register it in `cmd/wasm/main.go` with `add("name", func(a []js.Value) (any, error) { ... })`.
+   The `promise` helper handles the goroutine, the envelope, and panic recovery.
+4. Document it here.

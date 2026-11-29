@@ -1,0 +1,52 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste your GitHub token, or diagrams from private projects.
+        For security problems, use a [private advisory](https://github.com/yuseferi/goexcali/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Create a session
+        2. Push to GitHub
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Sessions / autosave, GitHub sync, Canvas / Excalidraw, Loading / Wasm, Deployment, Other]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: GoExcali version
+      description: Run `await window.goexcali.version()` in the devtools console, or say "hosted" or a commit sha.
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      placeholder: Chrome 142, macOS 26
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Console errors
+      description: Any errors from the devtools console (redact tokens).
+      render: text

@@ -1,0 +1,8 @@
+/web/node_modules/
+/web/dist/
+/web/public/goexcali.wasm
+/web/public/wasm_exec.js
+/web/goexcali-web_*.tar.gz
+/dist/
+web/public/fonts/
+node_modules/

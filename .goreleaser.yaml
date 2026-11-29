@@ -1,0 +1,51 @@
+version: 2
+
+project_name: goexcali
+
+before:
+  hooks:
+    - sh -c 'BASE_PATH=/goexcali/ VERSION={{ .Tag }} make build'
+    - sh -c 'tar -czf web/goexcali-web_{{ .Version }}.tar.gz -C web/dist .'
+
+builds:
+  - skip: true
+
+checksum:
+  name_template: SHA256SUMS
+  algorithm: sha256
+  extra_files:
+    - glob: web/goexcali-web_{{ .Version }}.tar.gz
+    - glob: web/dist/goexcali.wasm
+    - glob: web/dist/wasm_exec.js
+
+changelog:
+  use: git
+  sort: asc
+  abbrev: 7
+  filters:
+    exclude:
+      - '^(docs|test|ci|chore|build|style|refactor)(\(.*\))?:'
+      - '^Merge '
+  groups:
+    - title: Breaking changes
+      regexp: '^[a-z]+(\(.*\))?!:'
+      order: 0
+    - title: Features
+      regexp: '^feat(\(.*\))?:'
+      order: 1
+    - title: Fixes
+      regexp: '^fix(\(.*\))?:'
+      order: 2
+    - title: Performance
+      regexp: '^perf(\(.*\))?:'
+      order: 3
+
+release:
+  github:
+    owner: yuseferi
+    name: goexcali
+  draft: false
+  extra_files:
+    - glob: web/goexcali-web_{{ .Version }}.tar.gz
+    - glob: web/dist/goexcali.wasm
+    - glob: web/dist/wasm_exec.js

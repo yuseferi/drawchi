@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { GoExcaliAPI } from '../types/goexcali';
+import type { DrawvaultAPI } from '../types/drawvault';
 
-let loading: Promise<GoExcaliAPI> | undefined;
+let loading: Promise<DrawvaultAPI> | undefined;
 
-function loadWasm(): Promise<GoExcaliAPI> {
-  if (window.goexcali) return Promise.resolve(window.goexcali);
+function loadWasm(): Promise<DrawvaultAPI> {
+  if (window.drawvault) return Promise.resolve(window.drawvault);
   if (loading) return loading;
   loading = (async () => {
     if (!window.Go) {
@@ -17,9 +17,9 @@ function loadWasm(): Promise<GoExcaliAPI> {
       });
     }
     const go = new window.Go();
-    const url = `${import.meta.env.BASE_URL}goexcali.wasm`;
+    const url = `${import.meta.env.BASE_URL}drawvault.wasm`;
     const response = await fetch(url);
-    if (!response.ok) throw new Error(`Could not load goexcali.wasm (${response.status}).`);
+    if (!response.ok) throw new Error(`Could not load drawvault.wasm (${response.status}).`);
     let instance: WebAssembly.Instance;
     try {
       ({ instance } = await WebAssembly.instantiateStreaming(response.clone(), go.importObject));
@@ -29,7 +29,7 @@ function loadWasm(): Promise<GoExcaliAPI> {
     let runError: unknown;
     void go.run(instance).catch((error: unknown) => { runError = error; });
     for (let i = 0; i < 200; i++) {
-      if (window.goexcali) return window.goexcali;
+      if (window.drawvault) return window.drawvault;
       if (runError) throw runError;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
@@ -39,7 +39,7 @@ function loadWasm(): Promise<GoExcaliAPI> {
 }
 
 export function useGoWasm() {
-  const [state, setState] = useState<{ api?: GoExcaliAPI; error?: string }>({});
+  const [state, setState] = useState<{ api?: DrawvaultAPI; error?: string }>({});
   useEffect(() => {
     let mounted = true;
     loadWasm().then((api) => { if (mounted) setState({ api }); }).catch((error: unknown) => {

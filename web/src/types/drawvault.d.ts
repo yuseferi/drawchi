@@ -83,7 +83,7 @@ export interface Result<T> {
   error: string;
 }
 
-export interface GoExcaliAPI {
+export interface DrawvaultAPI {
   version(): Promise<Result<string>>;
 
   listSessions(): Promise<Result<SessionMeta[]>>;
@@ -114,7 +114,9 @@ export interface GoExcaliAPI {
 
 declare global {
   interface Window {
-    goexcali?: GoExcaliAPI;
+    drawvault?: DrawvaultAPI;
+    /** Deprecated alias for one release; use drawvault. */
+    goexcali?: DrawvaultAPI;
     Go: new () => {
       importObject: WebAssembly.Imports;
       run(instance: WebAssembly.Instance): Promise<void>;

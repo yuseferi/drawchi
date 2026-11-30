@@ -16,9 +16,10 @@ import (
 )
 
 const (
+	// legacy prefix kept for data compatibility
 	IndexKey     = "goexcali_sessions_index"
 	ConfigKey    = "goexcali_github_config"
-	DefaultScene = `{"type":"excalidraw","version":2,"source":"goexcali","elements":[],"appState":{},"files":{}}`
+	DefaultScene = `{"type":"excalidraw","version":2,"source":"drawvault","elements":[],"appState":{},"files":{}}`
 )
 
 // KV and BlobStore return an empty string for missing keys.
@@ -178,6 +179,7 @@ func (m *Manager) writeIndex(items []Meta) error {
 	return m.kv.Set(IndexKey, string(b))
 }
 
+// legacy prefix kept for data compatibility
 func blobKey(id string) string { return "goexcali_session_" + id }
 func now() string              { return time.Now().UTC().Format(time.RFC3339Nano) }
 

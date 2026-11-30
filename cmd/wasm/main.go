@@ -8,8 +8,8 @@ import (
 	"strings"
 	"syscall/js"
 
-	"github.com/yuseferi/goexcali/internal/github"
-	"github.com/yuseferi/goexcali/internal/session"
+	"github.com/yuseferi/drawvault/internal/github"
+	"github.com/yuseferi/drawvault/internal/session"
 )
 
 var version = "dev"
@@ -211,6 +211,8 @@ func main() {
 		}
 		return gh.Push(c, id)
 	})
+	js.Global().Set("drawvault", api)
+	// Deprecated alias for one release, for existing console snippets.
 	js.Global().Set("goexcali", api)
 	select {}
 }

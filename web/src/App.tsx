@@ -5,8 +5,9 @@ import Sidebar from './components/Sidebar';
 import TopBar from './components/TopBar';
 import GithubModal from './components/GithubModal';
 import { useGoWasm } from './hooks/useGoWasm';
-import type { GithubConfig, RemoteFile, Result, Session, SessionMeta } from './types/goexcali';
+import type { GithubConfig, RemoteFile, Result, Session, SessionMeta } from './types/drawvault';
 
+// legacy prefix kept for data compatibility
 const ACTIVE_KEY = 'goexcali_active_session';
 const FILTER_KEY = 'goexcali_tag_filter';
 function dataOrThrow<T>(result: Result<T>): T | null {

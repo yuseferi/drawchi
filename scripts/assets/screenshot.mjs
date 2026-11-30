@@ -5,15 +5,15 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const chrome = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const url = process.env.GOEXCALI_URL || 'http://127.0.0.1:4179/';
+const url = process.env.DRAWVAULT_URL || 'http://127.0.0.1:4179/';
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   page.on('pageerror', error => console.error('Browser error:', error.message));
   await page.goto(url);
-  await page.waitForFunction(() => window.goexcali, null, { timeout: 30000 });
+  await page.waitForFunction(() => window.drawvault, null, { timeout: 30000 });
   await page.evaluate(async () => {
-    const api = window.goexcali;
+    const api = window.drawvault;
     const base = (id, type, x, y, width, height, opts = {}) => ({ id, type, x, y, width, height, angle: 0, strokeColor: '#384a40', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 2, strokeStyle: 'solid', roughness: 1, opacity: 100, groupIds: [], frameId: null, roundness: null, seed: id.length * 77 + x, version: 1, versionNonce: id.length * 334, isDeleted: false, boundElements: null, updated: 1, link: null, locked: false, ...opts });
     const rect = (id, x, y, w, h, color) => base(id, 'rectangle', x, y, w, h, { backgroundColor: color, roundness: { type: 3 } });
     const label = (id, x, y, value, size = 22, color = '#263b2f') => base(id, 'text', x, y, value.length * size * .6, size * 1.25, { strokeColor: color, text: value, fontSize: size, fontFamily: 2, textAlign: 'left', verticalAlign: 'top', containerId: null, originalText: value, autoResize: true, lineHeight: 1.25 });
@@ -30,19 +30,20 @@ try {
       rect('note', 435, 435, 270, 108, '#f6f8f2'), label('note-title', 461, 457, 'Good ideas evolve.', 20), label('note-copy', 461, 491, 'Your history comes along.', 15, '#718174'),
       label('footer', 103, 599, '✳  Make space for the next idea', 17, '#759880'),
     ];
-    const scene = JSON.stringify({ type: 'excalidraw', version: 2, source: 'https://goexcali.local', elements, appState: { viewBackgroundColor: '#ffffff', scrollX: 0, scrollY: 0, zoom: { value: 1 } }, files: {} });
+    const scene = JSON.stringify({ type: 'excalidraw', version: 2, source: 'https://drawvault.local', elements, appState: { viewBackgroundColor: '#ffffff', scrollX: 0, scrollY: 0, zoom: { value: 1 } }, files: {} });
     for (const title of ['Product roadmap', 'Team rituals', 'Idea to launch']) {
       const created = await api.createSession(title);
       if (!created.ok) throw new Error(created.error);
       if (title === 'Idea to launch') {
         const saved = await api.saveSession(created.data.id, scene);
         if (!saved.ok) throw new Error(saved.error);
+        // legacy prefix kept for data compatibility
         localStorage.setItem('goexcali_active_session', created.data.id);
       }
     }
   });
   await page.reload();
-  await page.waitForFunction(() => window.goexcali, null, { timeout: 30000 });
+  await page.waitForFunction(() => window.drawvault, null, { timeout: 30000 });
   await page.getByText('Idea to launch', { exact: true }).first().waitFor();
   await page.locator('.excalidraw canvas').first().waitFor();
   await page.waitForTimeout(2500);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowUpFromLine, Download, Menu, Pencil, Plus, Settings2, X } from 'lucide-react';
-import type { SessionMeta } from '../types/goexcali';
+import type { SessionMeta } from '../types/drawvault';
 
 export function StatusBadge({ status }: { status: SessionMeta['syncStatus'] }) {
   const label = status === 'synced' ? 'Synced' : status === 'modified' ? 'Modified' : 'Local only';

@@ -52,7 +52,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$VERSION" -m "GoExcali $VERSION"
+          git tag -a "$VERSION" -m "drawvault $VERSION"
           git push origin "$VERSION"
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         if: steps.version.outputs.version != ''
@@ -108,7 +108,7 @@ jobs:
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - run: make build
         env:
-          BASE_PATH: /goexcali/
+          BASE_PATH: /drawvault/
           VERSION: ${{ needs.release.outputs.version }}
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:

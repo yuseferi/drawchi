@@ -9,7 +9,7 @@ wasm:
 	else \
 		cp "$(shell go env GOROOT)/misc/wasm/wasm_exec.js" web/public/wasm_exec.js; \
 	fi
-	GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o web/public/goexcali.wasm ./cmd/wasm
+	GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o web/public/drawvault.wasm ./cmd/wasm
 
 dev: wasm
 	cd web && npm run dev
@@ -28,4 +28,4 @@ fmt-check:
 check: fmt-check test build
 
 clean:
-	rm -rf web/public/goexcali.wasm web/public/wasm_exec.js web/public/fonts web/dist
+	rm -rf web/public/drawvault.wasm web/public/wasm_exec.js web/public/fonts web/dist

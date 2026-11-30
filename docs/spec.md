@@ -1,3 +1,5 @@
+Original MVP spec (project was then called GoExcali).
+
 # GoExcali — MVP Spec
 
 Multi-session Excalidraw workspace powered by a **Go WebAssembly** state/storage/sync engine and a **React + Vite + TypeScript + Tailwind** frontend.

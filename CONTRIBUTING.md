@@ -1,6 +1,6 @@
-# Contributing to GoExcali
+# Contributing to drawvault
 
-Thanks for helping. GoExcali is small on purpose: a Go engine that owns the data, a React UI
+Thanks for helping. drawvault is small on purpose: a Go engine that owns the data, a React UI
 that renders it, and GitHub as the only remote. Changes that keep it that way are the
 easiest to accept.
 
@@ -9,8 +9,8 @@ easiest to accept.
 Requires Go 1.21+ (CI uses the version in `go.mod`) and Node.js 20+ (CI uses 22).
 
 ```sh
-git clone https://github.com/yuseferi/goexcali.git
-cd goexcali
+git clone https://github.com/yuseferi/drawvault.git
+cd drawvault
 npm --prefix web ci
 make dev
 ```
@@ -25,7 +25,7 @@ code. After changing Go code, run `make wasm` and reload the page.
 | Session logic, validation, sync status | `internal/session` | `go test ./internal/session` (in-memory stores) |
 | GitHub API behavior | `internal/github` | `go test ./internal/github` (`httptest` server) |
 | Browser storage adapters | `internal/session/storage_js.go` | `GOOS=js GOARCH=wasm go vet ./...` and a manual check in the browser |
-| New bridge method | `goexcali.d.ts` → `internal/` → `cmd/wasm/main.go` → `docs/bridge-api.md` | See [docs/bridge-api.md](docs/bridge-api.md#adding-a-method) |
+| New bridge method | `drawvault.d.ts` → `internal/` → `cmd/wasm/main.go` → `docs/bridge-api.md` | See [docs/bridge-api.md](docs/bridge-api.md#adding-a-method) |
 | UI | `web/src` | `npm --prefix web run build` and the browser |
 
 Rules of thumb:
@@ -34,7 +34,7 @@ Rules of thumb:
   `js && wasm` build tag may import it, so everything else stays testable on the host.
 - **Bridge methods resolve, never reject.** Return an `error` from the Go function, and the
   `promise` helper turns it into `{ ok: false, error }`.
-- **Don't change the bridge shape silently.** `web/src/types/goexcali.d.ts` is the
+- **Don't change the bridge shape silently.** `web/src/types/drawvault.d.ts` is the
   contract. Update it, the Go side, and the docs in the same PR.
 - **Never test against the real GitHub API**, and never commit tokens, even expired ones.
 - Don't put real diagrams from private projects in fixtures or screenshots.
@@ -75,7 +75,7 @@ After CI passes on `main`, `.github/workflows/release.yml`:
 
 1. computes the next version with `scripts/next-version.sh` (run it locally to preview),
 2. tags it and runs GoReleaser, which publishes a GitHub release with grouped notes, the web
-   bundle `goexcali-web_<version>.tar.gz`, `goexcali.wasm`, `wasm_exec.js`, and `SHA256SUMS`,
+   bundle `drawvault-web_<version>.tar.gz`, `drawvault.wasm`, `wasm_exec.js`, and `SHA256SUMS`,
 3. deploys that build to GitHub Pages.
 
 A maintainer can also run the workflow by hand with an explicit version, for example
@@ -88,7 +88,7 @@ so they don't trigger releases by themselves.
 
 ## Reporting bugs
 
-Use the issue templates. Include the GoExcali version (run `await window.goexcali.version()` in the devtools
+Use the issue templates. Include the drawvault version (run `await window.drawvault.version()` in the devtools
 console), your browser, and the steps. Never paste
 tokens. For security problems, see [SECURITY.md](SECURITY.md).
 

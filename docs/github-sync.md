@@ -1,8 +1,8 @@
 # GitHub sync
 
-GoExcali stores diagrams as ordinary `.excalidraw` files in a GitHub repository, using the
+drawvault stores diagrams as ordinary `.excalidraw` files in a GitHub repository, using the
 [REST Contents API](https://docs.github.com/en/rest/repos/contents) straight from your
-browser. Nothing goes through a GoExcali server, because there isn't one.
+browser. Nothing goes through a drawvault server, because there isn't one.
 
 ## Set up a token
 
@@ -14,7 +14,7 @@ browser. Nothing goes through a GoExcali server, because there isn't one.
    added automatically. Nothing else is needed.
 5. Set an expiry you are comfortable with, generate the token, and copy it.
 
-In GoExcali, open **GitHub Settings**, then fill in:
+In drawvault, open **GitHub Settings**, then fill in:
 
 | Field | Example | Default |
 |---|---|---|
@@ -40,10 +40,10 @@ token can't access it. See [Troubleshooting](#troubleshooting).
 |---|---|---|
 | Token | `GET /user` | The token is mistyped, expired, or revoked |
 | Repository | `GET /repos/{owner}/{repo}` | The token cannot see the repo. Usually it was created for *selected repositories* that don't include this one, or an organization has not approved it |
-| Branch | `GET /repos/{owner}/{repo}/branches/{branch}` | The branch doesn't exist. GoExcali offers to switch to the default branch |
+| Branch | `GET /repos/{owner}/{repo}/branches/{branch}` | The branch doesn't exist. drawvault offers to switch to the default branch |
 | Write access | `POST /repos/{owner}/{repo}/git/blobs` | The token has only read access to Contents |
 
-The write check uploads a tiny unreferenced blob (`goexcali connection check`). No commit or
+The write check uploads a tiny unreferenced blob (`drawvault connection check`). No commit or
 branch points to it, so it never appears in the repo, and GitHub eventually removes it.
 
 If the repository has no commits yet, the branch and write checks are marked as verified on
@@ -62,9 +62,13 @@ first push. The first push creates the branch. The folder doesn't need to exist 
 2. `GET /repos/{o}/{r}/contents/{path}?ref={branch}` fetches the file's current sha. A 404
    means it is a new file.
 3. `PUT /repos/{o}/{r}/contents/{path}` sends the base64-encoded scene, the branch, the sha
-   if the file exists, and the commit message `chore(diagram): update <title> via GoExcali`.
+   if the file exists, and the commit message `chore(diagram): update <title> via drawvault`.
 4. The session stores the new blob sha and path and becomes **Synced**. The toast links to
    the commit.
+
+Tags are written under `drawvault.tags`. On pull, those tags take precedence; if absent,
+older diagrams using `goexcali.tags` are still supported. Pushing removes stale legacy tags
+while preserving any unrelated metadata.
 
 ### Pull latest
 
@@ -86,13 +90,13 @@ is updated in place. Otherwise a new session is created and named after the file
 | **Synced** | The local scene matches the last pushed or pulled version |
 | **Modified** | Edited locally since the last push or pull |
 
-The state describes your local copy compared with the **last version GoExcali saw**. GoExcali
+The state describes your local copy compared with the **last version drawvault saw**. drawvault
 does not poll GitHub, so a session can show *Synced* while a teammate has since pushed a
 newer version.
 
 ## Conflicts and overwrites
 
-GoExcali keeps the model simple, which has these consequences:
+drawvault keeps the model simple, which has these consequences:
 
 - **Last push wins.** Push reads the remote's *current* sha just before writing, so it
   replaces whatever is on the branch, including someone else's newer commit. Their version
@@ -113,7 +117,7 @@ Detecting a stale sha and offering a merge or a fork is on the roadmap.
 ## Limits
 
 - **Files over 1 MB cannot be pulled.** For such files, the Contents API returns metadata
-  without content, and GoExcali reports `unsupported GitHub content encoding "none"`.
+  without content, and drawvault reports `unsupported GitHub content encoding "none"`.
   Scenes with many embedded images reach this size quickly. You can still push them.
 - **API rate limit:** 5,000 requests per hour per token. A push uses two requests, and a pull
   or a list uses one. Autocomplete uses a few more each time the settings open, and caches

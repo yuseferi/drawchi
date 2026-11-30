@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yuseferi/goexcali/internal/session"
+	"github.com/yuseferi/drawvault/internal/session"
 )
 
 func TestListReposPaginationCacheAndIsolation(t *testing.T) {

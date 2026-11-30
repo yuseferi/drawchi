@@ -8,7 +8,7 @@ import tailwindcss from '@tailwindcss/vite';
 // (see EXCALIDRAW_ASSET_PATH in src/main.tsx) rather than fetched from esm.sh.
 function excalidrawFonts(): Plugin {
   return {
-    name: 'goexcali-excalidraw-fonts',
+    name: 'drawvault-excalidraw-fonts',
     configResolved(config) {
       const src = fileURLToPath(new URL('./node_modules/@excalidraw/excalidraw/dist/prod/fonts', import.meta.url));
       if (!existsSync(src)) throw new Error(`Excalidraw fonts not found at ${src}; run npm ci`);

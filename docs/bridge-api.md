@@ -1,7 +1,7 @@
 # Bridge API reference
 
-The Go engine registers `window.goexcali` once the Wasm module starts. The contract lives in
-[`web/src/types/goexcali.d.ts`](../web/src/types/goexcali.d.ts). If this page and that file
+The Go engine registers `window.drawvault` once the Wasm module starts. The contract lives in
+[`web/src/types/drawvault.d.ts`](../web/src/types/drawvault.d.ts). If this page and that file
 disagree, the file wins.
 
 Every method returns a `Promise<Result<T>>` that resolves and never rejects for domain errors:
@@ -91,7 +91,7 @@ see it … (Not Found)`.
 ## Example
 
 ```ts
-const api = window.goexcali!;
+const api = window.drawvault!;
 
 const created = await api.createSession("System overview");
 if (!created.ok) throw new Error(created.error);
@@ -111,7 +111,7 @@ bulk-import scenes.
 
 ## Adding a method
 
-1. Add it to `GoExcaliAPI` in `web/src/types/goexcali.d.ts`.
+1. Add it to `DrawvaultAPI` in `web/src/types/drawvault.d.ts`.
 2. Implement the logic in `internal/` with host tests.
 3. Register it in `cmd/wasm/main.go` with `add("name", func(a []js.Value) (any, error) { ... })`.
    The `promise` helper handles the goroutine, the envelope, and panic recovery.

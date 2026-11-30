@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, CircleMinus, Eye, EyeOff, GitBranch, LoaderCircle, LockKeyhole, X } from 'lucide-react';
 import Combobox from './Combobox';
-import type { ConnectionCheck, ConnectionReport, FolderOption, GithubConfig, GoExcaliAPI, RepoOption } from '../types/goexcali';
+import type { ConnectionCheck, ConnectionReport, FolderOption, GithubConfig, DrawvaultAPI, RepoOption } from '../types/drawvault';
 
 const blankConfig: GithubConfig = { token: '', owner: '', repo: '', branch: '', directory: 'diagrams' };
 
@@ -32,7 +32,7 @@ const checkLabels: Record<ConnectionCheck['id'], string> = { token: 'Token', rep
 const checkIcons = { pass: CheckCircle2, fail: AlertCircle, warn: AlertTriangle, skip: CircleMinus };
 const checkStatus = { pass: 'Passed', fail: 'Failed', warn: 'Warning', skip: 'Skipped' };
 
-export default function GithubModal({ api, config, onClose, onSaved }: { api: GoExcaliAPI; config: GithubConfig | null; onClose: () => void; onSaved: (config: GithubConfig) => void }) {
+export default function GithubModal({ api, config, onClose, onSaved }: { api: DrawvaultAPI; config: GithubConfig | null; onClose: () => void; onSaved: (config: GithubConfig) => void }) {
   const [form, setForm] = useState<GithubConfig>(config || blankConfig);
   const [repository, setRepository] = useState(() => repositoryValue(config || blankConfig));
   const [report, setReport] = useState<ConnectionReport | null>(null);

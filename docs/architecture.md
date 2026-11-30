@@ -1,6 +1,6 @@
 # Architecture
 
-GoExcali is a static web app made of two parts that talk over a narrow Promise-based bridge:
+drawvault is a static web app made of two parts that talk over a narrow Promise-based bridge:
 
 - a **React + Vite + TypeScript** frontend that only renders, and
 - a **Go engine compiled to WebAssembly**, which owns all state, persistence, validation,
@@ -14,8 +14,8 @@ it, calls to `api.github.com`.
 ## Repository layout
 
 ```text
-goexcali/
-├── cmd/wasm/main.go             # Wasm entrypoint: registers window.goexcali
+drawvault/
+├── cmd/wasm/main.go             # Wasm entrypoint: registers window.drawvault
 ├── internal/
 │   ├── session/
 │   │   ├── manager.go           # session CRUD, validation, sync status, GitHub config
@@ -23,11 +23,11 @@ goexcali/
 │   │   └── storage_js.go        # localStorage + IndexedDB adapters (js && wasm only)
 │   └── github/sync.go           # GitHub Contents API client: test, list, pull, push
 ├── web/
-│   ├── public/                  # goexcali.wasm + wasm_exec.js are generated here
+│   ├── public/                  # drawvault.wasm + wasm_exec.js are generated here
 │   └── src/
 │       ├── App.tsx              # workspace state machine, debounced saves, actions
 │       ├── hooks/useGoWasm.ts   # loads wasm_exec.js and the engine, waits for the bridge
-│       ├── types/goexcali.d.ts  # the bridge contract
+│       ├── types/drawvault.d.ts  # the bridge contract
 │       └── components/          # Sidebar, TopBar, GithubModal
 ├── scripts/next-version.sh      # Conventional Commits → next semver
 ├── .github/workflows/           # CI, PR-title check, release + Pages deploy
@@ -37,19 +37,19 @@ goexcali/
 ## Startup
 
 1. `useGoWasm` injects `wasm_exec.js` (Go's JS runtime shim), resolved against Vite's
-   `BASE_URL` so the app works under a sub-path like `/goexcali/`.
-2. It fetches `goexcali.wasm` with `WebAssembly.instantiateStreaming`, falling back to
+   `BASE_URL` so the app works under a sub-path like `/drawvault/`.
+2. It fetches `drawvault.wasm` with `WebAssembly.instantiateStreaming`, falling back to
    `instantiate` on an `ArrayBuffer` if the server sends the wrong MIME type.
 3. `go.run(instance)` starts `main()`, which builds the API object, assigns it to
-   `window.goexcali`, and blocks forever with `select {}` so the callbacks stay alive.
-4. The hook polls until `window.goexcali` exists, then the app calls `listSessions()` and
+   `window.drawvault`, and blocks forever with `select {}` so the callbacks stay alive.
+4. The hook polls until `window.drawvault` exists, then the app calls `listSessions()` and
    opens the last active session (remembered in `localStorage` as `goexcali_active_session`).
 
 If any step fails, the app shows an error screen with the hint to run `make wasm`.
 
 ## The bridge
 
-Every method on `window.goexcali` returns a `Promise` that always **resolves** with:
+Every method on `window.drawvault` returns a `Promise` that always **resolves** with:
 
 ```ts
 { ok: boolean; data: T | null; error: string }
@@ -128,7 +128,7 @@ Behavior, paths, and limits are described in [github-sync.md](github-sync.md).
 
 ## Design decisions
 
-- **Go owns state, React renders.** This keeps the engine reusable: a future `goexcali`
+- **Go owns state, React renders.** This keeps the engine reusable: a future `drawvault`
   CLI can import `internal/session` and `internal/github` with a filesystem-backed `KV`.
 - **Results, not rejections.** One envelope type makes error handling uniform and keeps
   Go `error` values out of JavaScript exception semantics.

@@ -45,6 +45,7 @@ func openDB() (js.Value, error) {
 	if idb.IsUndefined() || idb.IsNull() {
 		return js.Undefined(), fmt.Errorf("IndexedDB unavailable")
 	}
+	// legacy prefix kept for data compatibility
 	req := idb.Call("open", "goexcali", 1)
 	ch := make(chan dbResult, 1)
 	upgrade := js.FuncOf(func(this js.Value, args []js.Value) any {

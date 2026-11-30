@@ -1,10 +1,10 @@
 # Deployment
 
-GoExcali builds to a folder of static files (`web/dist`). Any static host can serve it.
+drawvault builds to a folder of static files (`web/dist`). Any static host can serve it.
 
 ## GitHub Pages (this repository)
 
-The release workflow deploys every release to <https://yuseferi.github.io/goexcali/>.
+The release workflow deploys every release to <https://yuseferi.github.io/drawvault/>.
 To redeploy an existing release by hand, run **Actions → Deploy Pages → Run workflow** with its tag, for example `v0.2.0`.
 
 One-time repository settings:
@@ -16,7 +16,7 @@ One-time repository settings:
 ## GitHub Pages on your fork
 
 1. Fork the repo and set **Pages → Source: GitHub Actions** as above.
-2. If the fork is not named `goexcali`, update `BASE_PATH` in `.github/workflows/release.yml`,
+2. If the fork is not named `drawvault`, update `BASE_PATH` in `.github/workflows/release.yml`,
    `.github/workflows/pages.yml`, and `.goreleaser.yaml` to `/<your-repo-name>/`. For a user or org site (`<you>.github.io`),
    use `/`.
 3. Merge a `feat:` or `fix:` commit to `main`, or run **Actions → Release → Run workflow** with a version such as `v0.1.0`.
@@ -32,15 +32,15 @@ BASE_PATH=/ make build          # or the sub-path you serve from, with a trailin
 Upload the contents of `web/dist`. Requirements:
 
 - **Serve `.wasm` as `application/wasm`.** Otherwise the browser cannot stream-compile the
-  module. GoExcali then falls back to a slower load, which still works.
-- **Enable compression.** `goexcali.wasm` is about 10 MB raw and about 3 MB with gzip or brotli.
-- **Cache hashed assets** (`assets/*`) for a long time. `goexcali.wasm` and `wasm_exec.js`
+  module. drawvault then falls back to a slower load, which still works.
+- **Enable compression.** `drawvault.wasm` is about 10 MB raw and about 3 MB with gzip or brotli.
+- **Cache hashed assets** (`assets/*`) for a long time. `drawvault.wasm` and `wasm_exec.js`
   are not content-hashed, so give them a short cache or revalidate them.
 - HTTPS, or `localhost` for development. Browsers restrict IndexedDB in some insecure
   contexts.
 
-You can also download `goexcali-web_<version>.tar.gz` from a
-[release](https://github.com/yuseferi/goexcali/releases). It is built for `/goexcali/`; if you
+You can also download `drawvault-web_<version>.tar.gz` from a
+[release](https://github.com/yuseferi/drawvault/releases). It is built for `/drawvault/`; if you
 serve from somewhere else, rebuild with your own `BASE_PATH`.
 
 ### Examples
@@ -48,8 +48,8 @@ serve from somewhere else, rebuild with your own `BASE_PATH`.
 **nginx**
 
 ```nginx
-location /goexcali/ {
-    alias /srv/goexcali/;
+location /drawvault/ {
+    alias /srv/drawvault/;
     types { application/wasm wasm; }
     gzip on; gzip_types application/wasm application/javascript text/css;
 }
@@ -59,8 +59,8 @@ location /goexcali/ {
 
 ```caddy
 example.com {
-    handle_path /goexcali/* {
-        root * /srv/goexcali
+    handle_path /drawvault/* {
+        root * /srv/drawvault
         encode zstd gzip
         file_server
     }

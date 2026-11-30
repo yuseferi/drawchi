@@ -1,11 +1,11 @@
 version: 2
 
-project_name: goexcali
+project_name: drawvault
 
 before:
   hooks:
-    - sh -c 'BASE_PATH=/goexcali/ VERSION={{ .Tag }} make build'
-    - sh -c 'tar -czf web/goexcali-web_{{ .Version }}.tar.gz -C web/dist .'
+    - sh -c 'BASE_PATH=/drawvault/ VERSION={{ .Tag }} make build'
+    - sh -c 'tar -czf web/drawvault-web_{{ .Version }}.tar.gz -C web/dist .'
 
 builds:
   - skip: true
@@ -14,8 +14,8 @@ checksum:
   name_template: SHA256SUMS
   algorithm: sha256
   extra_files:
-    - glob: web/goexcali-web_{{ .Version }}.tar.gz
-    - glob: web/dist/goexcali.wasm
+    - glob: web/drawvault-web_{{ .Version }}.tar.gz
+    - glob: web/dist/drawvault.wasm
     - glob: web/dist/wasm_exec.js
 
 changelog:
@@ -43,9 +43,9 @@ changelog:
 release:
   github:
     owner: yuseferi
-    name: goexcali
+    name: drawvault
   draft: false
   extra_files:
-    - glob: web/goexcali-web_{{ .Version }}.tar.gz
-    - glob: web/dist/goexcali.wasm
+    - glob: web/drawvault-web_{{ .Version }}.tar.gz
+    - glob: web/dist/drawvault.wasm
     - glob: web/dist/wasm_exec.js

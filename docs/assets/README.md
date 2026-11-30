@@ -1,4 +1,4 @@
-# GoExcali assets
+# drawvault assets
 
 | Asset | Purpose | Dimensions |
 | --- | --- | --- |
@@ -34,4 +34,4 @@ In another terminal, from the repository root:
 npm --prefix scripts/assets run screenshot
 ```
 
-The screenshot script launches a fresh headless Chrome context, seeds example data through the Go bridge, reloads and captures at 1440 × 900 with device scale factor 2. It does not access your regular browser profile. Set `CHROME_PATH` to use another Chrome installation, or `GOEXCALI_URL` to use a different preview URL. PNGs are palette-compressed by Sharp; fonts and rendering can vary slightly across systems.
+The screenshot script launches a fresh headless Chrome context, seeds example data through the Go bridge, reloads and captures at 1440 × 900 with device scale factor 2. It does not access your regular browser profile. Set `CHROME_PATH` to use another Chrome installation, or `DRAWVAULT_URL` to use a different preview URL. PNGs are palette-compressed by Sharp; fonts and rendering can vary slightly across systems.

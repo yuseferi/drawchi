@@ -13,7 +13,7 @@ import (
 	"sync"
 	"unicode"
 
-	"github.com/yuseferi/goexcali/internal/session"
+	"github.com/yuseferi/drawvault/internal/session"
 )
 
 type Client struct {
@@ -177,18 +177,24 @@ func (c *Client) Pull(cfg session.Config, remotePath string) (session.Session, e
 		return session.Session{}, fmt.Errorf("decode remote scene: %w", err)
 	}
 	tags := []string{}
-	if raw, ok := doc["goexcali"]; ok {
+	// Prefer the new tags, falling back to legacy tags when they are absent.
+	for _, key := range []string{"drawvault", "goexcali"} {
+		raw, ok := doc[key]
+		if !ok {
+			continue
+		}
 		var metadata map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &metadata); err != nil || metadata == nil {
-			return session.Session{}, fmt.Errorf("invalid goexcali metadata")
+			return session.Session{}, fmt.Errorf("invalid %s metadata", key)
 		}
 		if rawTags, ok := metadata["tags"]; ok {
 			if len(rawTags) == 0 || rawTags[0] != '[' {
-				return session.Session{}, fmt.Errorf("invalid goexcali tags: expected an array of strings")
+				return session.Session{}, fmt.Errorf("invalid %s tags: expected an array of strings", key)
 			}
 			if err := json.Unmarshal(rawTags, &tags); err != nil {
-				return session.Session{}, fmt.Errorf("invalid goexcali tags: %w", err)
+				return session.Session{}, fmt.Errorf("invalid %s tags: %w", key, err)
 			}
+			break
 		}
 	}
 	title := strings.TrimSuffix(path.Base(remotePath), ".excalidraw")
@@ -203,25 +209,46 @@ func sceneWithTags(scene string, tags []string) (string, error) {
 	if doc == nil {
 		return "", fmt.Errorf("scene must be an object")
 	}
-	if len(tags) > 0 {
-		metadata := map[string]json.RawMessage{}
-		if raw, ok := doc["goexcali"]; ok {
-			if err := json.Unmarshal(raw, &metadata); err != nil || metadata == nil {
-				metadata = map[string]json.RawMessage{}
+	// Remove stale legacy tags so clearing tags cannot resurrect them on the next pull.
+	// Preserve unrelated legacy metadata and unrecognized values.
+	if raw, ok := doc["goexcali"]; ok {
+		var legacy map[string]json.RawMessage
+		if json.Unmarshal(raw, &legacy) == nil && legacy != nil {
+			delete(legacy, "tags")
+			if len(legacy) == 0 {
+				delete(doc, "goexcali")
+			} else {
+				encoded, err := json.Marshal(legacy)
+				if err != nil {
+					return "", err
+				}
+				doc["goexcali"] = encoded
 			}
 		}
+	}
+	metadata := map[string]json.RawMessage{}
+	if raw, ok := doc["drawvault"]; ok {
+		if err := json.Unmarshal(raw, &metadata); err != nil || metadata == nil {
+			metadata = map[string]json.RawMessage{}
+		}
+	}
+	if len(tags) > 0 {
 		encodedTags, err := json.Marshal(tags)
 		if err != nil {
 			return "", err
 		}
 		metadata["tags"] = encodedTags
+	} else {
+		delete(metadata, "tags")
+	}
+	if len(metadata) > 0 {
 		encodedMetadata, err := json.Marshal(metadata)
 		if err != nil {
 			return "", err
 		}
-		doc["goexcali"] = encodedMetadata
+		doc["drawvault"] = encodedMetadata
 	} else {
-		delete(doc, "goexcali")
+		delete(doc, "drawvault")
 	}
 	b, err := json.Marshal(doc)
 	return string(b), err
@@ -284,7 +311,7 @@ func (c *Client) Push(cfg session.Config, id string) (PushResult, error) {
 		Content string `json:"content"`
 		Branch  string `json:"branch"`
 		Sha     string `json:"sha,omitempty"`
-	}{"chore(diagram): update " + s.Title + " via GoExcali", base64.StdEncoding.EncodeToString([]byte(pushedScene)), cfg.Branch, existing.Sha}
+	}{"chore(diagram): update " + s.Title + " via drawvault", base64.StdEncoding.EncodeToString([]byte(pushedScene)), cfg.Branch, existing.Sha}
 	var response struct {
 		Content struct {
 			Sha string `json:"sha"`

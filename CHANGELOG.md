@@ -1,22 +1,25 @@
 # Changelog
 
-All notable changes to GoExcali are documented here. The format follows
+All notable changes to drawvault are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/). Versions are released automatically from
 Conventional Commit messages. Each release's notes are on the
-[Releases page](https://github.com/yuseferi/goexcali/releases).
+[Releases page](https://github.com/yuseferi/drawvault/releases).
 
 ## Unreleased
 
 ### Added
 
 - Tags: add several tags to each session, filter the sidebar by tag (filters combine) or
-  search by title. Tags are saved in the pushed `.excalidraw` file under `goexcali.tags`, so
+  search by title. Tags are saved in the pushed `.excalidraw` file under `drawvault.tags`, so
   they survive a pull.
 - Rename the active session by clicking its title in the header.
 
 ### Changed
 
+- Renamed to drawvault. Sessions saved in the browser are kept. The old URL
+  https://yuseferi.github.io/goexcali/ no longer serves the app.
+- The bridge is now `window.drawvault`; `window.goexcali` remains as a deprecated alias for one release.
 - New violet theme that matches Excalidraw's own colors, with text contrast raised to
   WCAG AA.
 

@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Never paste your GitHub token, or diagrams from private projects.
-        For security problems, use a [private advisory](https://github.com/yuseferi/goexcali/security/advisories/new) instead.
+        For security problems, use a [private advisory](https://github.com/yuseferi/drawvault/security/advisories/new) instead.
   - type: textarea
     id: what
     attributes:
@@ -33,8 +33,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: GoExcali version
-      description: Run `await window.goexcali.version()` in the devtools console, or say "hosted" or a commit sha.
+      label: drawvault version
+      description: Run `await window.drawvault.version()` in the devtools console, or say "hosted" or a commit sha.
     validations:
       required: true
   - type: input

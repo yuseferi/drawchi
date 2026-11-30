@@ -1,11 +1,11 @@
 # Privacy
 
-GoExcali has no server, no accounts, no analytics, and no telemetry. This page lists
+drawvault has no server, no accounts, no analytics, and no telemetry. This page lists
 everything it stores and every network request it makes.
 
 ## Stored in your browser
 
-All data is scoped to the origin you load GoExcali from, for example
+All data is scoped to the origin you load drawvault from, for example
 `https://yuseferi.github.io`. Another origin, or a local `make dev` server, has separate
 storage.
 
@@ -29,7 +29,7 @@ Clearing site data for the origin removes all of it.
 
 | To | When | What is sent |
 |---|---|---|
-| The host serving GoExcali | Page load | Ordinary requests for static files (HTML, JS, CSS, `goexcali.wasm`) |
+| The host serving drawvault | Page load | Ordinary requests for static files (HTML, JS, CSS, `drawvault.wasm`) |
 | `api.github.com` | Test Connection, listing, pull, push | Your token in the `Authorization` header; scene content on push. Test Connection also uploads one tiny unreferenced blob to check write access |
 
 Nothing else. Excalidraw's own collaboration and sharing backends are not used. Fonts and

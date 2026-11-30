@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yuseferi/goexcali/internal/session"
+	"github.com/yuseferi/drawvault/internal/session"
 )
 
 type apiError struct {
@@ -243,7 +243,7 @@ func (c *Client) TestConnection(input session.Config) (report ConnectionReport, 
 		return report, nil
 	}
 	pass(2, "Branch "+branch+" exists")
-	status, writeErr := c.request(cfg, http.MethodPost, repoPath(cfg)+"/git/blobs", map[string]string{"content": "goexcali connection check", "encoding": "utf-8"}, nil)
+	status, writeErr := c.request(cfg, http.MethodPost, repoPath(cfg)+"/git/blobs", map[string]string{"content": "drawvault connection check", "encoding": "utf-8"}, nil)
 	if writeErr != nil {
 		if status == http.StatusForbidden {
 			var apiErr *apiError

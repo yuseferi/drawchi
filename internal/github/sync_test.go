@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yuseferi/goexcali/internal/session"
+	"github.com/yuseferi/drawvault/internal/session"
 )
 
 func TestPushNewAndUpdate(t *testing.T) {
@@ -61,7 +61,7 @@ func TestPushNewAndUpdate(t *testing.T) {
 					if err != nil || json.Unmarshal(decoded, &got) != nil || json.Unmarshal([]byte(s.SceneJSON), &want) != nil || !reflect.DeepEqual(got, want) {
 						t.Errorf("scene = %s, err %v", decoded, err)
 					}
-					if body["branch"] != "main" || body["message"] != "chore(diagram): update My Diagram via GoExcali" {
+					if body["branch"] != "main" || body["message"] != "chore(diagram): update My Diagram via drawvault" {
 						t.Errorf("body = %#v", body)
 					}
 					fmt.Fprint(w, `{"content":{"sha":"new"},"commit":{"html_url":"https://github.com/commit"}}`)

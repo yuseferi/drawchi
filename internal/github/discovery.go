@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yuseferi/goexcali/internal/session"
+	"github.com/yuseferi/drawvault/internal/session"
 )
 
 type RepoOption struct {

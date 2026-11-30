@@ -151,6 +151,10 @@ func conflict(f driveFile) *provider.ConflictError {
 }
 
 func (c *Client) create(ctx context.Context, token string, loc provider.Location, data []byte) (provider.WriteResult, error) {
+	return c.createWithMime(ctx, token, loc, data, mimeType)
+}
+
+func (c *Client) createWithMime(ctx context.Context, token string, loc provider.Location, data []byte, mimeType string) (provider.WriteResult, error) {
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	header := make(textproto.MIMEHeader)
@@ -188,6 +192,10 @@ func (c *Client) create(ctx context.Context, token string, loc provider.Location
 }
 
 func (c *Client) uploadMedia(ctx context.Context, token string, loc provider.Location, current driveFile, data []byte) (provider.WriteResult, error) {
+	return c.uploadMediaWithMime(ctx, token, loc, current, data, mimeType)
+}
+
+func (c *Client) uploadMediaWithMime(ctx context.Context, token string, loc provider.Location, current driveFile, data []byte, mimeType string) (provider.WriteResult, error) {
 	loc = resolveLocation(loc, current)
 	var f driveFile
 	err := c.jsonRequest(ctx, token, http.MethodPatch, c.uploadBase+"/files/"+url.PathEscape(loc.FileID), url.Values{"uploadType": {"media"}, "fields": {fileFields}}, mimeType, bytes.NewReader(data), &f)

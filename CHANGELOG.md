@@ -10,6 +10,26 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Added
 
+- **Version history:** a History drawer shows earlier versions of a remote drawing, from
+  GitHub commits or Google Drive revisions. You can preview any version and restore it.
+- **Works offline and installs as an app:** the whole app, including the Wasm engine and
+  fonts, is cached by a service worker. You can draw offline, saves to GitHub or Drive resume
+  when you're back online, and browsers can install drawvault as an app.
+- **Auto-sync:** optionally save remote drawings automatically 15 s to 5 min after you stop
+  editing. It pauses while offline or in conflict.
+- **Export:** PNG, SVG, and copy-to-clipboard, optionally with a dark background.
+- **Preview images:** optionally write an `.svg` or `.png` next to each remote drawing on
+  every save, so diagrams show up in GitHub READMEs and Drive.
+- **Dark mode:** System, Light, or Dark, applied to both the app and the canvas.
+
+### Fixed
+
+- Production dependency audit: pinned patched `lodash-es` and `nanoid` releases.
+
+## v0.5.3
+
+### Added
+
 - About, Privacy Policy, and Terms pages (`about.html`, `privacy.html`, `terms.html`), linked
   from the sidebar footer. Google's OAuth verification needs pages it can read.
 

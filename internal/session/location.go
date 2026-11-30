@@ -174,6 +174,46 @@ func (m *Manager) ReplaceRemote(id string, loc provider.Location, scene string, 
 	return Session{Meta: items[i], SceneJSON: scene}, nil
 }
 
+// RestoreRevision updates content and tags together without changing the remote revision.
+func (m *Manager) RestoreRevision(id string, original provider.Location, scene string, tags []string) (Session, error) {
+	if err := validateScene(scene); err != nil {
+		return Session{}, err
+	}
+	tags, err := NormalizeTags(tags)
+	if err != nil {
+		return Session{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	items, err := m.index()
+	if err != nil {
+		return Session{}, err
+	}
+	i, err := find(items, id)
+	if err != nil {
+		return Session{}, err
+	}
+	if items[i].Location != original {
+		return Session{}, fmt.Errorf("location changed during restore")
+	}
+	old, err := m.blobs.Get(blobKey(id))
+	if err != nil {
+		return Session{}, err
+	}
+	if err = m.blobs.Set(blobKey(id), scene); err != nil {
+		return Session{}, err
+	}
+	items[i].Tags, items[i].UpdatedAt = tags, now()
+	if items[i].SyncStatus != "conflict" {
+		items[i].SyncStatus = "modified"
+	}
+	if err = m.writeIndex(items); err != nil {
+		_ = m.blobs.Set(blobKey(id), old)
+		return Session{}, err
+	}
+	return Session{Meta: items[i], SceneJSON: scene}, nil
+}
+
 // ImportRemote commits a new remote scene in one index update.
 func (m *Manager) ImportRemote(title string, loc provider.Location, scene string, tags []string) (Session, error) {
 	if err := validateScene(scene); err != nil {

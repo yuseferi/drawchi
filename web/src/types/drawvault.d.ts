@@ -67,6 +67,9 @@ export interface Account {
 }
 
 export interface Settings {
+  autoSync: boolean; // default false. When true the UI pushes remote sessions automatically after edits (UI owns the timer; engine only persists the flag)
+  autoSyncDelaySec: number; // idle delay before an automatic push; default 30, clamped to 5..600
+  previewFormat: "none" | "svg" | "png"; // default "none". After a successful push the UI renders a preview and calls writePreview
   defaultLocation: Location | null; // a *folder* location used to prefill the wizard. github: path = folder path ("" = repo root). gdrive: folderId/folderName set; fileId/name "".
 }
 
@@ -125,6 +128,22 @@ export interface SyncResult {
   meta: SessionMeta;
   conflict: ConflictInfo | null; // non-null => nothing was written; meta.syncStatus === "conflict"
   commitUrl: string; // github push: commit html_url; otherwise ""
+}
+
+export interface Revision {
+  id: string; // github: commit sha; gdrive: revision id
+  createdAt: string; // RFC3339
+  author: string; // github commit author name/login, gdrive lastModifyingUser.displayName; "" if unknown
+  message: string; // github commit message (first line); gdrive ""
+  size: number; // bytes, 0 if unknown
+  webUrl: string; // github commit html_url; gdrive file webViewLink (Drive has no per-revision URL); "" if unknown
+  current: boolean; // true for the revision matching location.rev
+}
+
+export interface RevisionContent {
+  revision: Revision;
+  sceneJSON: string; // the .excalidraw document at that revision (drawvault tag metadata stripped)
+  tags: string[]; // tags stored in that revision's file metadata
 }
 
 export type ErrorCode =
@@ -199,6 +218,25 @@ export interface DrawvaultAPI {
   listRemote(folderLocationJSON: string): Promise<Result<RemoteEntry[]>>;
   // Creates a session from a remote file, or updates and returns the session already linked to it.
   importRemote(fileLocationJSON: string): Promise<Result<Session>>;
+
+  // ── History ─────────────────────────────────────────────────────────────────
+  // Newest first, at most 50. Browser sessions and never-synced sessions -> [].
+  // github: commits touching location.path on location.branch. gdrive: file revisions
+  // (Drive may prune old revisions of binary files after ~30 days / 100 revisions).
+  listHistory(sessionId: string): Promise<Result<Revision[]>>;
+  // Read-only fetch of one revision for preview. Does not change the session.
+  loadRevision(sessionId: string, revisionId: string): Promise<Result<RevisionContent>>;
+  // Replace the local scene (and tags) with that revision. Remote is untouched; syncStatus becomes
+  // "modified" (or stays "conflict"). The user publishes it with syncSession push like any edit.
+  restoreRevision(sessionId: string, revisionId: string): Promise<Result<Session>>;
+
+  // ── Previews ────────────────────────────────────────────────────────────────
+  // Write a rendered preview next to the session's remote file: same folder, same base name,
+  // extension ".svg" or ".png" (e.g. diagrams/roadmap.svg). Overwrites any existing preview
+  // (previews are derived data; no conflict check). github: one commit
+  // "chore(diagram): preview for <title> via drawvault"; gdrive: create/update sibling file by name.
+  // dataBase64 is the raw file bytes, base64-encoded. Browser sessions -> invalid_input.
+  writePreview(sessionId: string, format: "svg" | "png", dataBase64: string): Promise<Result<{ webUrl: string }>>;
 
   // ── Settings ────────────────────────────────────────────────────────────────
   getSettings(): Promise<Result<Settings>>;

@@ -12,7 +12,7 @@ No backend server: your drawings go only to the places you connect.
 [![License: MIT](https://img.shields.io/badge/license-MIT-6965db)](LICENSE)
 [![Live demo](https://img.shields.io/badge/demo-GitHub_Pages-6bb5ff)](https://yuseferi.github.io/drawvault/)
 
-**Go Wasm engine** · **sessions and tags** · **GitHub and Google Drive** · **conflict-safe sync** · **no server, no telemetry**
+**Go Wasm engine** · **sessions and tags** · **GitHub and Google Drive** · **version history** · **offline** · **no server, no telemetry**
 
 [Try it](https://yuseferi.github.io/drawvault/) · [Quick start](#quick-start) · [Where drawings are saved](#where-drawings-are-saved) · [How it works](#how-it-works) · [Docs](#documentation)
 
@@ -30,6 +30,10 @@ to your Downloads folder drift away from the code they describe. drawvault gives
 - **Sessions.** Keep as many diagrams as you like, switch between them instantly, and rename
   or delete them from the sidebar. Every change is saved locally 800 ms after you stop drawing.
 - **Tags.** Group sessions with tags and filter the sidebar by them.
+- **History.** Browse every saved version of a drawing (GitHub commits, Drive revisions)
+  and restore any of them.
+- **Offline and installable.** Works without a connection and syncs when you're back. Install
+  it as an app. Dark mode, auto-sync, and PNG/SVG export are included.
 - **Your storage, per drawing.** Keep a drawing in this browser, commit it to a GitHub repo
   (history, diffs, and review for free), or save it to Google Drive. A setup wizard walks
   you through it: connect, pick, done.

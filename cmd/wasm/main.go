@@ -276,6 +276,34 @@ func main() {
 		}
 		return w.ImportRemote(ctx, l)
 	})
+	add("listHistory", func(ctx context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
+		if e != nil {
+			return nil, e
+		}
+		return w.ListHistory(ctx, s)
+	})
+	add("loadRevision", func(ctx context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 2)
+		if e != nil {
+			return nil, e
+		}
+		return w.LoadRevision(ctx, s[0], s[1])
+	})
+	add("restoreRevision", func(ctx context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 2)
+		if e != nil {
+			return nil, e
+		}
+		return w.RestoreRevision(ctx, s[0], s[1])
+	})
+	add("writePreview", func(ctx context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 3)
+		if e != nil {
+			return nil, e
+		}
+		return w.WritePreview(ctx, s[0], s[1], s[2])
+	})
 	add("getSettings", func(context.Context, []js.Value) (any, error) { return w.GetSettings() })
 	add("setSettings", func(_ context.Context, v []js.Value) (any, error) {
 		s, e := arg(v, 0)

@@ -22,8 +22,22 @@ import (
 const SettingsKey = "goexcali_settings"
 
 type Settings struct {
-	DefaultLocation *provider.Location `json:"defaultLocation"`
+	AutoSync         bool               `json:"autoSync"`
+	AutoSyncDelaySec int                `json:"autoSyncDelaySec"`
+	PreviewFormat    string             `json:"previewFormat"`
+	DefaultLocation  *provider.Location `json:"defaultLocation"`
 }
+
+func (s *Settings) UnmarshalJSON(data []byte) error {
+	type settings Settings
+	v := settings{AutoSyncDelaySec: 30, PreviewFormat: "none"}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*s = Settings(v)
+	return nil
+}
+
 type ConflictInfo struct {
 	RemoteRev        string `json:"remoteRev"`
 	RemoteModifiedAt string `json:"remoteModifiedAt"`
@@ -113,7 +127,7 @@ func (w *Workspace) getSettings() (Settings, error) {
 	if e != nil {
 		return Settings{}, e
 	}
-	var s Settings
+	s := Settings{AutoSyncDelaySec: 30, PreviewFormat: "none"}
 	if raw != "" {
 		e = json.Unmarshal([]byte(raw), &s)
 	}
@@ -125,6 +139,15 @@ func (w *Workspace) SetSettings(s Settings) (Settings, error) {
 	return w.setSettings(s)
 }
 func (w *Workspace) setSettings(s Settings) (Settings, error) {
+	if s.PreviewFormat != "none" && s.PreviewFormat != "svg" && s.PreviewFormat != "png" {
+		return Settings{}, invalid("invalid preview format")
+	}
+	if s.AutoSyncDelaySec < 5 {
+		s.AutoSyncDelaySec = 5
+	}
+	if s.AutoSyncDelaySec > 600 {
+		s.AutoSyncDelaySec = 600
+	}
 	if s.DefaultLocation != nil {
 		l := *s.DefaultLocation
 		if l.Provider != "github" && l.Provider != "gdrive" && l.Provider != "browser" {

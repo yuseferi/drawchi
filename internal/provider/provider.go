@@ -70,6 +70,32 @@ type Provider interface {
 	List(ctx context.Context, cred Credentials, folder Location) ([]Entry, error)
 }
 
+// Revision is one historical version of a file.
+type Revision struct {
+	ID        string
+	CreatedAt string
+	Author    string
+	Message   string
+	Size      int64
+	WebURL    string
+}
+
+// Historian is implemented by providers that can list and read past versions of a file.
+// Both github and gdrive implement it.
+type Historian interface {
+	// History returns up to limit revisions of the file at loc, newest first.
+	History(ctx context.Context, cred Credentials, loc Location, limit int) ([]Revision, error)
+	// ReadRevision returns the file content at revision id.
+	ReadRevision(ctx context.Context, cred Credentials, loc Location, id string) ([]byte, error)
+}
+
+// SiblingWriter writes a derived file (e.g. a preview image) next to loc's file,
+// replacing its extension with ext (".svg", ".png"). Always overwrites.
+// Returns the sibling's web URL.
+type SiblingWriter interface {
+	WriteSibling(ctx context.Context, cred Credentials, loc Location, ext string, data []byte, mimeType string, message string) (webURL string, err error)
+}
+
 // ConflictError is returned by Write when the remote changed since baseRev.
 type ConflictError struct {
 	RemoteRev        string

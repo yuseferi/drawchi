@@ -10,6 +10,18 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Added
 
+- **MCP server for AI agents:** `drawvault mcp` lets Claude, Codex, OpenCode, Pi, and other
+  MCP clients list, read (as a summary or Mermaid), search, create, and edit Excalidraw
+  diagrams, in a local folder or a GitHub repo with conflict-safe commits.
+  - New diagrams come from a simple nodes, edges, and groups spec with automatic layout.
+  - Edits keep hand-drawn content intact.
+  - `--read-only` mode and a loopback-only `--http` transport.
+- `llms.txt` on the website and `AGENTS.md` in the repo, for AI agents.
+
+## v0.7.0
+
+### Added
+
 - **Back up and restore:** one `.zip` with every drawing (`backup.json` plus one
   `.excalidraw` per drawing), with merge or replace on restore. drawvault asks the browser for
   persistent storage, and reminds you to back up browser-only drawings.

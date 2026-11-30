@@ -23,6 +23,12 @@ type state struct {
 	Files  map[string]string `json:"files"`
 }
 
+// State is the CLI's on-disk sync state, shared with the MCP backend.
+type State = state
+
+func LoadState(root string, loc provider.Location) (State, error) { return loadState(root, loc) }
+func SaveState(root string, s State) error                        { return saveState(root, s) }
+
 func loadState(root string, loc provider.Location) (state, error) {
 	s := state{Owner: loc.Owner, Repo: loc.Repo, Branch: loc.Branch, Dir: loc.Path, Files: map[string]string{}}
 	b, err := os.ReadFile(filepath.Join(root, ".drawvault", "state.json"))
@@ -43,11 +49,23 @@ func loadState(root string, loc provider.Location) (state, error) {
 		return s, errors.New("invalid state: missing files map")
 	}
 	for name, sha := range loaded.Files {
-		if _, err := fileName(name); err != nil || sha == "" {
+		if !validStatePath(name) || sha == "" {
 			return s, errors.New("invalid state file entry")
 		}
 	}
 	return loaded, nil
+}
+
+func validStatePath(name string) bool {
+	if name == "" || strings.ContainsAny(name, "\\\x00") || strings.HasPrefix(name, "/") || !strings.HasSuffix(name, ".excalidraw") {
+		return false
+	}
+	for _, p := range strings.Split(name, "/") {
+		if p == "" || p == "." || p == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 func saveState(root string, s state) error {
@@ -102,8 +120,15 @@ func blobSHA(data []byte) string {
 }
 
 func localData(root, name string) ([]byte, bool, error) {
-	p := filepath.Join(root, name)
-	st, err := os.Lstat(p)
+	r, err := os.OpenRoot(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	defer r.Close()
+	st, err := r.Lstat(name)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, false, nil
 	}
@@ -113,7 +138,7 @@ func localData(root, name string) ([]byte, bool, error) {
 	if !st.Mode().IsRegular() {
 		return nil, false, fmt.Errorf("refusing non-regular file %s", name)
 	}
-	b, err := os.ReadFile(p)
+	b, err := r.ReadFile(name)
 	return b, err == nil, err
 }
 
@@ -187,7 +212,10 @@ func (a *app) status(ctx context.Context, cred provider.Credentials, loc provide
 		all[n] = true
 	}
 	for n := range s.Files {
-		all[n] = true
+		// CLI sync is flat; nested entries belong to the MCP backend.
+		if _, err := fileName(n); err == nil {
+			all[n] = true
+		}
 	}
 	names = names[:0]
 	for n := range all {

@@ -34,6 +34,7 @@ Commands:
   history <file>             List commits for a drawing
   restore <file> <sha>       Write a historical revision locally
   check                      Check token, repository, branch and write access
+  mcp [options]              Serve diagram tools over MCP (stdio by default)
   version                    Print version
   help                       Show this help
 
@@ -50,6 +51,9 @@ State is kept in .drawvault/state.json in the local directory. To work with a
 directory used with pull, run other commands from that directory. Restore changes
 only the local file; push it to publish the restored version.
 Exit codes: 0 success, 1 error, 2 usage, 3 conflict.
+
+MCP options: --local dir | --repo owner/repo [--branch name] [--dir path],
+             --read-only, --http :8080 (loopback by default).
 `
 
 type options struct {
@@ -168,18 +172,7 @@ func (a *app) run(ctx context.Context, args []string) int {
 		fmt.Fprintln(a.err, "invalid GitHub repository")
 		return 2
 	}
-	if o.token == "" {
-		for _, key := range []string{"DRAWVAULT_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"} {
-			if o.token = os.Getenv(key); o.token != "" {
-				break
-			}
-		}
-	}
-	if o.token == "" {
-		if b, e := exec.CommandContext(ctx, "gh", "auth", "token").Output(); e == nil {
-			o.token = strings.TrimSpace(string(b))
-		}
-	}
+	o.token = ResolveToken(ctx, o.token)
 	if o.token == "" {
 		fmt.Fprintln(a.err, "GitHub token required: use --token, DRAWVAULT_TOKEN, GITHUB_TOKEN, GH_TOKEN or gh auth login")
 		return 1
@@ -263,6 +256,30 @@ func validRemoteDir(dir string) error {
 	}
 	return nil
 }
+
+// ResolveToken uses the same authentication precedence as the CLI.
+func ResolveToken(ctx context.Context, token string) string {
+	if token != "" {
+		return token
+	}
+	for _, key := range []string{"DRAWVAULT_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"} {
+		if token = os.Getenv(key); token != "" {
+			return token
+		}
+	}
+	if b, err := exec.CommandContext(ctx, "gh", "auth", "token").Output(); err == nil {
+		return strings.TrimSpace(string(b))
+	}
+	return ""
+}
+
+// ResolveDefaultBranch resolves the repository default using the CLI's GitHub client.
+func ResolveDefaultBranch(ctx context.Context, client *github.Client, cred provider.Credentials, loc provider.Location) (string, error) {
+	return (&app{client: client}).defaultBranch(ctx, cred, loc)
+}
+
+// ValidRemoteDir validates the remote folder name used by the CLI.
+func ValidRemoteDir(dir string) error { return validRemoteDir(dir) }
 
 func (a *app) defaultBranch(ctx context.Context, cred provider.Credentials, loc provider.Location) (string, error) {
 	u := a.client.BaseURL + "/repos/" + url.PathEscape(loc.Owner) + "/" + url.PathEscape(loc.Repo)

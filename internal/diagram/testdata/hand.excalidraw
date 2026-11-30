@@ -1,0 +1,12 @@
+{
+  "type": "excalidraw", "version": 2, "source": "fixture", "extraDoc": {"keep":true},
+  "elements": [
+    { "id":"a", "type":"rectangle", "x":0, "y":0, "width":160, "height":70, "backgroundColor":"#a5d8ff", "index":"a0", "version":1, "versionNonce":10, "updated":1, "boundElements":[{"id":"ta","type":"text"},{"id":"ab","type":"arrow"}], "mystery":{"keep":42} },
+    { "id":"ta", "type":"text", "text":"Alpha", "originalText":"Alpha", "containerId":"a", "index":"a1", "version":1, "versionNonce":11, "updated":1 },
+    { "id":"b", "type":"rectangle", "x":300, "y":0, "width":160, "height":70, "backgroundColor":"#b2f2bb", "index":"a2", "version":1, "versionNonce":12, "updated":1, "boundElements":[{"id":"tb","type":"text"},{"id":"ab","type":"arrow"}] },
+    { "id":"tb", "type":"text", "text":"Beta", "originalText":"Beta", "containerId":"b", "index":"a3", "version":1, "versionNonce":13, "updated":1 },
+    { "id":"ab", "type":"arrow", "startBinding":{"elementId":"a","focus":0,"gap":1}, "endBinding":{"elementId":"b","focus":0,"gap":1}, "index":"a4", "version":1, "versionNonce":14, "updated":1, "boundElements":[{"id":"te","type":"text"}] },
+    { "id":"te", "type":"text", "text":"uses", "originalText":"uses", "containerId":"ab", "index":"a5", "version":1, "versionNonce":15, "updated":1 },
+    { "id":"pen", "type":"freedraw", "points":[[0,0],[9,9]], "index":"a6", "customFuture": [1, {"z": true}] }
+  ], "appState": {}, "files": {}
+}

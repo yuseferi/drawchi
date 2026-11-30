@@ -81,6 +81,14 @@ and folder from lists.
   then hold only an unreadable `.excalidraw.enc` file. Share the passphrase with teammates who
   should be able to open them.
 
+### Works with AI agents
+
+- **MCP server built in.** Connect Claude, Codex, OpenCode, Pi, or any MCP client, then ask
+  it to *"draw this repo's architecture"* or *"add a cache between the API and the
+  database"*. Agents describe boxes and arrows, and drawvault lays them out as a real,
+  editable Excalidraw diagram. They can also read, search, and edit your existing diagrams.
+  [Connect your agent →](docs/mcp.md)
+
 ### Also from the terminal
 
 - **`drawvault` CLI.** Pull, push, check status, and browse history of a repo's diagrams
@@ -101,6 +109,7 @@ and folder from lists.
 | Works offline, installable | ✅ | ✅ |
 | End-to-end encrypted storage | — | ✅ (optional) |
 | Command-line sync | — | ✅ |
+| AI agents can create and edit diagrams (MCP) | — | ✅ |
 | Real-time collaboration | ✅ | — (use Excalidraw for live sessions) |
 
 drawvault uses the same open-source Excalidraw editor, and the files are standard
@@ -215,6 +224,7 @@ Have an idea? [Open a discussion](https://github.com/yuseferi/drawvault/discussi
 | [GitHub sync](docs/github-sync.md) | Connecting, file paths, sync states, conflicts, limits |
 | [Google Drive](docs/google-drive.md) | Connecting Drive, permissions, staying signed in |
 | [CLI](docs/cli.md) | Installing and using the `drawvault` command |
+| [MCP / AI agents](docs/mcp.md) | Connecting Claude, Codex, OpenCode, Pi; tools and diagram spec |
 | [Privacy](docs/privacy.md) | What is stored where, and what leaves your browser |
 | [Deployment](docs/deployment.md) | GitHub Pages, forks, other static hosts |
 | [Architecture](docs/architecture.md) | Engine, providers, storage, design decisions |

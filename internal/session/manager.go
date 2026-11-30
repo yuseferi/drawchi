@@ -269,7 +269,9 @@ func (m *Manager) Load(id string) (Session, error) {
 		return Session{}, err
 	}
 	if scene == "" {
-		return Session{}, errors.New("session scene not found")
+		// The index entry survived but its scene didn't (cleared IndexedDB, partial
+		// migration): open it as an empty canvas instead of failing.
+		scene = DefaultScene
 	}
 	return Session{Meta: items[i], SceneJSON: scene}, nil
 }
@@ -291,9 +293,6 @@ func (m *Manager) Save(id, scene string) (Meta, error) {
 	old, err := m.blobs.Get(blobKey(id))
 	if err != nil {
 		return Meta{}, err
-	}
-	if old == "" {
-		return Meta{}, errors.New("session scene not found")
 	}
 	if old == scene {
 		return items[i], nil

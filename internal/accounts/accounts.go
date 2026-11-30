@@ -109,6 +109,9 @@ func (s *Store) write(r []record) error { // status is derived, never persisted
 }
 func (s *Store) status(r record) Account {
 	a := r.Account
+	if a.Provider == "github" && r.NeedsResolution && strings.TrimSpace(a.Login) == "" {
+		a.DisplayName = "GitHub (from previous settings)"
+	}
 	if a.Provider == "gdrive" {
 		t, ok := s.tokens[a.ID]
 		if !ok || t.token == "" || !time.Now().Before(t.expires) {
@@ -122,6 +125,34 @@ func (s *Store) status(r record) Account {
 		a.Status = "ok"
 	}
 	return a
+}
+
+// authError presents an actionable message while retaining the provider error code.
+type authError string
+
+func (e authError) Error() string { return string(e) }
+func (e authError) Unwrap() error { return provider.ErrAuthRequired }
+
+func accountAuthError(r record) error {
+	switch r.Provider {
+	case "github":
+		login := r.Login
+		if strings.TrimSpace(login) == "" {
+			login = "from your old settings"
+		}
+		return authError(fmt.Sprintf("GitHub account %s needs a new token. Reconnect it in Storage settings.", login))
+	case "gdrive":
+		if strings.TrimSpace(r.Login) == "" {
+			return authError("Sign in to Google Drive again to continue.")
+		}
+		return authError(fmt.Sprintf("Sign in to Google Drive (%s) again to continue.", r.Login))
+	default:
+		return missingAccountError()
+	}
+}
+
+func missingAccountError() error {
+	return authError("This drawing's storage account is no longer connected. Choose a new location or reconnect the account.")
 }
 func (s *Store) List(ctx context.Context) ([]Account, error) {
 	s.mu.Lock()
@@ -149,6 +180,10 @@ func id() (string, error) {
 func (s *Store) upsert(kind, login, name, avatar, token string, expiry time.Time) (Account, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.upsertLocked(kind, login, name, avatar, token, expiry)
+}
+
+func (s *Store) upsertLocked(kind, login, name, avatar, token string, expiry time.Time) (Account, error) {
 	r, e := s.read()
 	if e != nil {
 		return Account{}, e
@@ -196,7 +231,59 @@ func (s *Store) ConnectGithub(ctx context.Context, token string) (Account, error
 	if strings.TrimSpace(login) == "" {
 		return Account{}, fmt.Errorf("github returned an empty login")
 	}
-	return s.upsert("github", login, name, avatar, token, time.Time{})
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, err := s.upsertLocked("github", login, name, avatar, token, time.Time{})
+	if err != nil {
+		return Account{}, err
+	}
+	if err = s.mergeUnusableGithub(ctx, a.ID, token); err != nil {
+		return Account{}, err
+	}
+	return a, nil
+}
+
+// mergeUnusableGithub is called with s.mu held. It adopts references from migrated credentials that cannot
+// identify their original account. Resolvable migrations retain the normal
+// identity-based merge path.
+func (s *Store) mergeUnusableGithub(ctx context.Context, target, connectedToken string) error {
+	r, err := s.read()
+	if err != nil {
+		return err
+	}
+	for i := 0; i < len(r); {
+		v := r[i]
+		if v.ID == target || v.Provider != "github" || !v.NeedsResolution {
+			i++
+			continue
+		}
+		unusable := s.invalid[v.ID] || v.Token == ""
+		if !unusable && v.Token != connectedToken {
+			// A transient lookup error does not prove that the old token is bad.
+			_, _, _, lookupErr := s.github.User(ctx, v.Token)
+			if errors.Is(lookupErr, provider.ErrAuthRequired) {
+				s.invalid[v.ID] = true
+				unusable = true
+			}
+		}
+		if !unusable {
+			i++
+			continue
+		}
+		if s.repoint == nil {
+			return fmt.Errorf("cannot merge accounts without reference migration")
+		}
+		if err = s.repoint(v.ID, target); err != nil {
+			return err
+		}
+		r = append(r[:i], r[i+1:]...)
+		if err = s.write(r); err != nil {
+			return err
+		}
+		s.aliases[v.ID] = target
+		delete(s.invalid, v.ID)
+	}
+	return nil
 }
 func (s *Store) SetGoogleToken(ctx context.Context, token string, seconds int) (Account, error) {
 	if strings.TrimSpace(token) == "" || seconds <= 0 {
@@ -283,15 +370,16 @@ func (s *Store) resolve(ctx context.Context, id string) error {
 		return nil
 	}
 	if s.invalid[id] || r[i].Token == "" {
-		return fmt.Errorf("account unavailable: %w", provider.ErrAuthRequired)
+		return accountAuthError(r[i])
 	}
 	if s.github == nil {
-		return fmt.Errorf("github unavailable: %w", provider.ErrAuthRequired)
+		return accountAuthError(r[i])
 	}
 	login, name, avatar, err := s.github.User(ctx, r[i].Token)
 	if err != nil {
 		if errors.Is(err, provider.ErrAuthRequired) {
 			s.invalid[id] = true
+			return accountAuthError(r[i])
 		}
 		return err
 	}
@@ -338,6 +426,20 @@ func (s *Store) Credentials(ctx context.Context, id, kind string) (provider.Cred
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	id = s.canonical(id)
+	r, e := s.read()
+	if e != nil {
+		return provider.Credentials{}, id, e
+	}
+	found := false
+	for _, v := range r {
+		if v.ID == id && v.Provider == kind {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return provider.Credentials{}, id, missingAccountError()
+	}
 	if kind == "github" {
 		// An already-connected ID can still refer to an identity duplicated by an
 		// unresolved migrated account. Resolve those before using its token too.
@@ -349,14 +451,14 @@ func (s *Store) Credentials(ctx context.Context, id, kind string) (provider.Cred
 		}
 		id = s.canonical(id)
 	}
-	r, e := s.read()
+	r, e = s.read()
 	if e != nil {
 		return provider.Credentials{}, id, e
 	}
 	for _, v := range r {
 		if v.ID == id && v.Provider == kind {
 			if s.status(v).Status != "ok" {
-				break
+				return provider.Credentials{}, id, accountAuthError(v)
 			}
 			if kind == "github" {
 				return provider.Credentials{Token: v.Token}, id, nil
@@ -364,7 +466,7 @@ func (s *Store) Credentials(ctx context.Context, id, kind string) (provider.Cred
 			return provider.Credentials{Token: s.tokens[id].token}, id, nil
 		}
 	}
-	return provider.Credentials{}, id, fmt.Errorf("account unavailable: %w", provider.ErrAuthRequired)
+	return provider.Credentials{}, id, missingAccountError()
 }
 func (s *Store) Observe(id, kind string, err error) {
 	if kind == "github" && errors.Is(err, provider.ErrAuthRequired) {

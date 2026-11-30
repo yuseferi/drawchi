@@ -8,6 +8,22 @@ Conventional Commit messages. Each release's notes are on the
 
 ## Unreleased
 
+### Added
+
+- About, Privacy Policy, and Terms pages (`about.html`, `privacy.html`, `terms.html`), linked
+  from the sidebar footer. Google's OAuth verification needs pages it can read.
+
+### Fixed
+
+- A GitHub account migrated from v0.4 with a rejected token no longer shows
+  "account unavailable: auth_required" on every load. The Library shows an inline
+  **Reconnect** instead, and connecting a working token takes over the old account.
+- Errors from background loading no longer appear as pop-ups.
+- Error messages say which account needs attention and what to do.
+- A session whose saved scene is missing opens as an empty canvas instead of failing.
+
+## v0.5.1
+
 ### Changed
 
 - New app icon: Excalidraw's diamond tool inside a vault ring, redrawn to stay clear at

@@ -19,12 +19,16 @@ import (
 )
 
 type resolvingProfiles struct {
-	calls atomic.Int32
-	err   error
+	calls     atomic.Int32
+	err       error
+	rejectOld bool
 }
 
 func (p *resolvingProfiles) User(_ context.Context, token string) (string, string, string, error) {
 	p.calls.Add(1)
+	if p.rejectOld && token == "old-token" {
+		return "", "", "", provider.ErrAuthRequired
+	}
 	return "alice", "Alice Smith", "avatar", p.err
 }
 
@@ -162,7 +166,7 @@ func TestMigratedAccountResolutionFailure(t *testing.T) {
 	ctx := context.Background()
 	p.err = provider.ErrAuthRequired
 	list, err := w.Accounts.List(ctx)
-	if err != nil || len(list) != 1 || list[0].Status != "invalid" || list[0].Login != "" {
+	if err != nil || len(list) != 1 || list[0].Status != "invalid" || list[0].Login != "" || list[0].DisplayName != "GitHub (from previous settings)" {
 		t.Fatal(list, err)
 	}
 	if _, _, err = w.Accounts.Credentials(ctx, id, "github"); !errors.Is(err, provider.ErrAuthRequired) {
@@ -170,6 +174,58 @@ func TestMigratedAccountResolutionFailure(t *testing.T) {
 	}
 	if p.calls.Load() != 1 {
 		t.Fatal(p.calls.Load())
+	}
+}
+
+func TestReconnectRejectedMigration(t *testing.T) {
+	for _, existing := range []bool{false, true} {
+		for _, preflight := range []bool{false, true} {
+			t.Run(fmt.Sprintf("existing=%v/preflight=%v", existing, preflight), func(t *testing.T) {
+				w, p, migrated, oldExisting := migrationFixture(t, existing)
+				ctx := context.Background()
+				p.err = provider.ErrAuthRequired
+				w.providers["github"] = &fake{}
+				if preflight {
+					settings, err := w.GetSettings()
+					if err != nil {
+						t.Fatal(err)
+					}
+					_, err = w.ListRemote(ctx, *settings.DefaultLocation)
+					if !errors.Is(err, provider.ErrAuthRequired) || err.Error() != "GitHub account from your old settings needs a new token. Reconnect it in Storage settings." {
+						t.Fatal(err)
+					}
+				}
+				// The refreshed token succeeds while the migrated token stays rejected.
+				p.err = nil
+				p.rejectOld = true
+				connected, err := w.Accounts.ConnectGithub(ctx, "new-token")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if existing && connected.ID != oldExisting {
+					t.Fatalf("expected existing ID %s, got %s", oldExisting, connected.ID)
+				}
+				items, err := w.Sessions.List()
+				if err != nil {
+					t.Fatal(err)
+				}
+				settings, err := w.GetSettings()
+				if err != nil || items[0].Location.AccountID != connected.ID || settings.DefaultLocation.AccountID != connected.ID {
+					t.Fatal(items, settings, err)
+				}
+				cred, canonical, err := w.Accounts.Credentials(ctx, migrated, "github")
+				if err != nil || canonical != connected.ID || cred.Token != "new-token" {
+					t.Fatal(cred, canonical, err)
+				}
+				list, err := w.Accounts.List(ctx)
+				if err != nil || len(list) != 1 || list[0].ID != connected.ID {
+					t.Fatal(list, err)
+				}
+				if _, err = w.ListRemote(ctx, *settings.DefaultLocation); err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
 	}
 }
 

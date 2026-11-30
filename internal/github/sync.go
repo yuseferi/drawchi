@@ -172,8 +172,59 @@ func (c *Client) Pull(cfg session.Config, remotePath string) (session.Session, e
 	if err != nil {
 		return session.Session{}, fmt.Errorf("decode GitHub content: %w", err)
 	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(decoded, &doc); err != nil {
+		return session.Session{}, fmt.Errorf("decode remote scene: %w", err)
+	}
+	tags := []string{}
+	if raw, ok := doc["goexcali"]; ok {
+		var metadata map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &metadata); err != nil || metadata == nil {
+			return session.Session{}, fmt.Errorf("invalid goexcali metadata")
+		}
+		if rawTags, ok := metadata["tags"]; ok {
+			if len(rawTags) == 0 || rawTags[0] != '[' {
+				return session.Session{}, fmt.Errorf("invalid goexcali tags: expected an array of strings")
+			}
+			if err := json.Unmarshal(rawTags, &tags); err != nil {
+				return session.Session{}, fmt.Errorf("invalid goexcali tags: %w", err)
+			}
+		}
+	}
 	title := strings.TrimSuffix(path.Base(remotePath), ".excalidraw")
-	return c.Sessions.UpsertRemote(remotePath, f.Sha, title, string(decoded))
+	return c.Sessions.UpsertRemote(remotePath, f.Sha, title, string(decoded), tags)
+}
+
+func sceneWithTags(scene string, tags []string) (string, error) {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(scene), &doc); err != nil {
+		return "", fmt.Errorf("decode scene: %w", err)
+	}
+	if doc == nil {
+		return "", fmt.Errorf("scene must be an object")
+	}
+	if len(tags) > 0 {
+		metadata := map[string]json.RawMessage{}
+		if raw, ok := doc["goexcali"]; ok {
+			if err := json.Unmarshal(raw, &metadata); err != nil || metadata == nil {
+				metadata = map[string]json.RawMessage{}
+			}
+		}
+		encodedTags, err := json.Marshal(tags)
+		if err != nil {
+			return "", err
+		}
+		metadata["tags"] = encodedTags
+		encodedMetadata, err := json.Marshal(metadata)
+		if err != nil {
+			return "", err
+		}
+		doc["goexcali"] = encodedMetadata
+	} else {
+		delete(doc, "goexcali")
+	}
+	b, err := json.Marshal(doc)
+	return string(b), err
 }
 
 func slug(title string) string {
@@ -224,12 +275,16 @@ func (c *Client) Push(cfg session.Config, id string) (PushResult, error) {
 	if err == nil && existing.Sha == "" {
 		return PushResult{}, fmt.Errorf("GitHub response missing file sha")
 	}
+	pushedScene, err := sceneWithTags(s.SceneJSON, s.Tags)
+	if err != nil {
+		return PushResult{}, err
+	}
 	body := struct {
 		Message string `json:"message"`
 		Content string `json:"content"`
 		Branch  string `json:"branch"`
 		Sha     string `json:"sha,omitempty"`
-	}{"chore(diagram): update " + s.Title + " via GoExcali", base64.StdEncoding.EncodeToString([]byte(s.SceneJSON)), cfg.Branch, existing.Sha}
+	}{"chore(diagram): update " + s.Title + " via GoExcali", base64.StdEncoding.EncodeToString([]byte(pushedScene)), cfg.Branch, existing.Sha}
 	var response struct {
 		Content struct {
 			Sha string `json:"sha"`
@@ -246,7 +301,7 @@ func (c *Client) Push(cfg session.Config, id string) (PushResult, error) {
 		return PushResult{}, fmt.Errorf("GitHub response missing content sha")
 	}
 	c.clearDiscoveryCache(cfg)
-	if err := c.Sessions.MarkPushed(id, remotePath, response.Content.Sha, s.SceneJSON); err != nil {
+	if err := c.Sessions.MarkPushed(id, remotePath, response.Content.Sha, s.SceneJSON, s.Tags); err != nil {
 		return PushResult{}, err
 	}
 	return PushResult{Sha: response.Content.Sha, CommitURL: response.Commit.HTMLURL}, nil

@@ -33,7 +33,7 @@ func TestCRUDAndModified(t *testing.T) {
 	if err != nil || meta.Title != "Renamed" {
 		t.Fatalf("rename: %#v %v", meta, err)
 	}
-	if err := m.MarkPushed(s.ID, "diagrams/a.excalidraw", "sha", s.SceneJSON); err != nil {
+	if err := m.MarkPushed(s.ID, "diagrams/a.excalidraw", "sha", s.SceneJSON, s.Tags); err != nil {
 		t.Fatal(err)
 	}
 	meta, err = m.Save(s.ID, s.SceneJSON)
@@ -59,7 +59,7 @@ func TestCRUDAndModified(t *testing.T) {
 
 func TestUpsertRemoteAndConcurrentPush(t *testing.T) {
 	m := NewManager(NewMemoryStore(), NewMemoryStore())
-	s, err := m.UpsertRemote("diagrams/a.excalidraw", "one", "a", DefaultScene)
+	s, err := m.UpsertRemote("diagrams/a.excalidraw", "one", "a", DefaultScene, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,14 +67,14 @@ func TestUpsertRemoteAndConcurrentPush(t *testing.T) {
 	if _, err := m.Save(s.ID, changed); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.MarkPushed(s.ID, s.GithubPath, "two", DefaultScene); err != nil {
+	if err := m.MarkPushed(s.ID, s.GithubPath, "two", DefaultScene, s.Tags); err != nil {
 		t.Fatal(err)
 	}
 	s, err = m.Load(s.ID)
 	if err != nil || s.SyncStatus != "modified" || s.GithubSha != "two" {
 		t.Fatalf("concurrent push: %#v %v", s, err)
 	}
-	updated, err := m.UpsertRemote(s.GithubPath, "three", "a", DefaultScene)
+	updated, err := m.UpsertRemote(s.GithubPath, "three", "a", DefaultScene, nil)
 	if err != nil || updated.ID != s.ID || updated.SyncStatus != "synced" {
 		t.Fatalf("upsert: %#v %v", updated, err)
 	}

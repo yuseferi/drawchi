@@ -12,6 +12,7 @@ export interface SessionMeta {
   githubPath: string; // "" when never pushed/pulled, e.g. "diagrams/my-diagram.excalidraw"
   githubSha: string; // last known blob sha, "" if none
   syncStatus: SyncStatus;
+  tags: string[]; // normalized: trimmed, internal whitespace collapsed, deduped case-insensitively (first spelling wins), each 1-32 chars, max 20, sorted alphabetically (case-insensitive); [] when none
 }
 
 export interface Session extends SessionMeta {
@@ -91,6 +92,10 @@ export interface GoExcaliAPI {
   saveSession(id: string, sceneJSON: string): Promise<Result<SessionMeta>>;
   renameSession(id: string, newTitle: string): Promise<Result<SessionMeta>>;
   deleteSession(id: string): Promise<Result<null>>;
+  // tagsJSON is a JSON array of strings; replaces the session's tags. Does not change syncStatus
+  // unless the session is synced, in which case it becomes "modified" (tags travel with the pushed file).
+  setSessionTags(id: string, tagsJSON: string): Promise<Result<SessionMeta>>;
+  listTags(): Promise<Result<{ tag: string; count: number }[]>>; // all tags in use, sorted by count desc then name
 
   getGithubConfig(): Promise<Result<GithubConfig | null>>;
   setGithubConfig(configJSON: string): Promise<Result<null>>;

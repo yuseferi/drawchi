@@ -8,7 +8,21 @@ Conventional Commit messages. Each release's notes are on the
 
 ## Unreleased
 
+### Added
+
+- Tags: add several tags to each session, filter the sidebar by tag (filters combine) or
+  search by title. Tags are saved in the pushed `.excalidraw` file under `goexcali.tags`, so
+  they survive a pull.
+- Rename the active session by clicking its title in the header.
+
 ### Changed
+
+- New violet theme that matches Excalidraw's own colors, with text contrast raised to
+  WCAG AA.
+
+## v0.2.0
+
+### Added
 
 - GitHub settings accept `owner/repo` or a pasted repository URL. The branch defaults to the
   repository's default branch instead of always `main`.

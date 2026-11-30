@@ -7,9 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -32,18 +35,73 @@ type BlobStore interface {
 }
 
 type Meta struct {
-	ID         string `json:"id"`
-	Title      string `json:"title"`
-	CreatedAt  string `json:"createdAt"`
-	UpdatedAt  string `json:"updatedAt"`
-	GithubPath string `json:"githubPath"`
-	GithubSha  string `json:"githubSha"`
-	SyncStatus string `json:"syncStatus"`
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	CreatedAt  string   `json:"createdAt"`
+	UpdatedAt  string   `json:"updatedAt"`
+	GithubPath string   `json:"githubPath"`
+	GithubSha  string   `json:"githubSha"`
+	SyncStatus string   `json:"syncStatus"`
+	Tags       []string `json:"tags"`
+}
+
+// MarshalJSON ensures even a zero-valued Meta exposes an empty tags array.
+func (m Meta) MarshalJSON() ([]byte, error) {
+	type meta Meta
+	if m.Tags == nil {
+		m.Tags = []string{}
+	}
+	return json.Marshal(meta(m))
+}
+
+// NormalizeTags validates, deduplicates and sorts tag names.
+func NormalizeTags(tags []string) ([]string, error) {
+	normalized := make([]string, 0, len(tags))
+	for _, tag := range tags {
+		tag = strings.Join(strings.Fields(tag), " ")
+		if n := utf8.RuneCountInString(tag); n < 1 || n > 32 {
+			return nil, errors.New("tag must contain 1 to 32 characters")
+		}
+		duplicate := false
+		for _, existing := range normalized {
+			if strings.EqualFold(existing, tag) {
+				duplicate = true
+				break
+			}
+		}
+		if !duplicate {
+			normalized = append(normalized, tag)
+			if len(normalized) > 20 {
+				return nil, errors.New("at most 20 tags are allowed")
+			}
+		}
+	}
+	sort.SliceStable(normalized, func(i, j int) bool {
+		return strings.ToLower(normalized[i]) < strings.ToLower(normalized[j])
+	})
+	return normalized, nil
+}
+
+type TagCount struct {
+	Tag   string `json:"tag"`
+	Count int    `json:"count"`
 }
 
 type Session struct {
 	Meta
 	SceneJSON string `json:"sceneJSON"`
+}
+
+// Session embeds Meta; explicitly marshal both metadata and scene.
+func (s Session) MarshalJSON() ([]byte, error) {
+	type meta Meta
+	if s.Tags == nil {
+		s.Tags = []string{}
+	}
+	return json.Marshal(struct {
+		meta
+		SceneJSON string `json:"sceneJSON"`
+	}{meta(s.Meta), s.SceneJSON})
 }
 
 type Config struct {
@@ -102,6 +160,11 @@ func (m *Manager) index() ([]Meta, error) {
 		}
 		if items == nil {
 			items = []Meta{}
+		}
+	}
+	for i := range items {
+		if items[i].Tags == nil {
+			items[i].Tags = []string{}
 		}
 	}
 	return items, nil
@@ -166,7 +229,7 @@ func (m *Manager) Create(title string) (Session, error) {
 		return Session{}, err
 	}
 	t := now()
-	meta := Meta{ID: id, Title: title, CreatedAt: t, UpdatedAt: t, SyncStatus: "local"}
+	meta := Meta{ID: id, Title: title, CreatedAt: t, UpdatedAt: t, SyncStatus: "local", Tags: []string{}}
 	if err := m.blobs.Set(blobKey(id), DefaultScene); err != nil {
 		return Session{}, err
 	}
@@ -254,6 +317,67 @@ func (m *Manager) Rename(id, title string) (Meta, error) {
 	return items[i], nil
 }
 
+func (m *Manager) SetTags(id string, tags []string) (Meta, error) {
+	tags, err := NormalizeTags(tags)
+	if err != nil {
+		return Meta{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	items, err := m.index()
+	if err != nil {
+		return Meta{}, err
+	}
+	i, err := find(items, id)
+	if err != nil {
+		return Meta{}, err
+	}
+	if slices.Equal(items[i].Tags, tags) {
+		return items[i], nil
+	}
+	items[i].Tags = tags
+	items[i].UpdatedAt = now()
+	if items[i].SyncStatus == "synced" {
+		items[i].SyncStatus = "modified"
+	}
+	if err := m.writeIndex(items); err != nil {
+		return Meta{}, err
+	}
+	return items[i], nil
+}
+
+func (m *Manager) ListTags() ([]TagCount, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	items, err := m.index()
+	if err != nil {
+		return nil, err
+	}
+	counts := []TagCount{}
+	for _, item := range items {
+		for _, tag := range item.Tags {
+			found := false
+			for i := range counts {
+				if strings.EqualFold(counts[i].Tag, tag) {
+					counts[i].Count++
+					found = true
+					break
+				}
+			}
+			if !found {
+				counts = append(counts, TagCount{Tag: tag, Count: 1})
+			}
+		}
+	}
+	sort.Slice(counts, func(i, j int) bool {
+		if counts[i].Count != counts[j].Count {
+			return counts[i].Count > counts[j].Count
+		}
+		return strings.ToLower(counts[i].Tag) < strings.ToLower(counts[j].Tag)
+	})
+	return counts, nil
+}
+
 func (m *Manager) Delete(id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -307,8 +431,12 @@ func (m *Manager) SetConfig(c Config) error {
 }
 
 // UpsertRemote creates or replaces the scene identified by its GitHub path.
-func (m *Manager) UpsertRemote(path, sha, title, scene string) (Session, error) {
+func (m *Manager) UpsertRemote(path, sha, title, scene string, tags []string) (Session, error) {
 	if err := validateScene(scene); err != nil {
+		return Session{}, err
+	}
+	tags, err := NormalizeTags(tags)
+	if err != nil {
 		return Session{}, err
 	}
 	m.mu.Lock()
@@ -342,6 +470,7 @@ func (m *Manager) UpsertRemote(path, sha, title, scene string) (Session, error) 
 		return Session{}, err
 	}
 	items[i].GithubPath, items[i].GithubSha, items[i].SyncStatus, items[i].UpdatedAt = path, sha, "synced", now()
+	items[i].Tags = tags
 	if err := m.writeIndex(items); err != nil {
 		if created {
 			_ = m.blobs.Delete(blobKey(items[i].ID))
@@ -354,7 +483,7 @@ func (m *Manager) UpsertRemote(path, sha, title, scene string) (Session, error) 
 }
 
 // MarkPushed preserves concurrent edits made while the network request was in flight.
-func (m *Manager) MarkPushed(id, path, sha, pushedScene string) error {
+func (m *Manager) MarkPushed(id, path, sha, pushedScene string, pushedTags []string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	items, err := m.index()
@@ -371,7 +500,7 @@ func (m *Manager) MarkPushed(id, path, sha, pushedScene string) error {
 	}
 	items[i].GithubPath, items[i].GithubSha = path, sha
 	items[i].SyncStatus = "synced"
-	if current != pushedScene {
+	if current != pushedScene || !slices.Equal(items[i].Tags, pushedTags) {
 		items[i].SyncStatus = "modified"
 	}
 	return m.writeIndex(items)

@@ -26,6 +26,7 @@ interface SessionMeta {
   githubPath: string;  // "" until first push/pull, e.g. "diagrams/system-overview.excalidraw"
   githubSha: string;   // last known blob sha, "" if none
   syncStatus: SyncStatus;
+  tags: string[];      // normalized, sorted; [] when none
 }
 
 interface Session extends SessionMeta { sceneJSON: string } // full .excalidraw document
@@ -60,6 +61,8 @@ interface PushResult   { sha: string; commitUrl: string }
 | `loadSession(id)` | `Session` | Reads metadata from `localStorage` and the scene from IndexedDB |
 | `saveSession(id, sceneJSON)` | `SessionMeta` | Rejects JSON without `"type": "excalidraw"`. Sets `modified` if the session has a `githubSha` and the content changed |
 | `renameSession(id, newTitle)` | `SessionMeta` | Does not rename the remote file. `githubPath` stays as it is |
+| `setSessionTags(id, tagsJSON)` | `SessionMeta` | Replaces the tags with a JSON array of strings. Tags are trimmed and deduplicated ignoring case. Each must be 1–32 characters, with at most 20. A synced session becomes `modified` |
+| `listTags()` | `{ tag, count }[]` | Every tag in use, most used first |
 | `deleteSession(id)` | `null` | Removes the index entry and the IndexedDB scene. Never touches GitHub |
 
 ## GitHub

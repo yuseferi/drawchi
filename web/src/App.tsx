@@ -8,6 +8,7 @@ import { useGoWasm } from './hooks/useGoWasm';
 import type { GithubConfig, RemoteFile, Result, Session, SessionMeta } from './types/goexcali';
 
 const ACTIVE_KEY = 'goexcali_active_session';
+const FILTER_KEY = 'goexcali_tag_filter';
 function dataOrThrow<T>(result: Result<T>): T | null {
   if (!result.ok) throw new Error(result.error || 'Something went wrong.');
   return result.data;
@@ -17,6 +18,9 @@ function message(error: unknown) { return error instanceof Error ? error.message
 export default function App() {
   const { api, error: wasmError } = useGoWasm();
   const [sessions, setSessions] = useState<SessionMeta[]>([]);
+  const [tags, setTags] = useState<{ tag: string; count: number }[]>([]);
+  const [filter, setFilter] = useState<string[]>(() => { try { const value = JSON.parse(localStorage.getItem(FILTER_KEY) || '[]'); return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []; } catch { return []; } });
+  const [tagFocus, setTagFocus] = useState(0);
   const [active, setActive] = useState<Session | null>(null);
   const [sceneKey, setSceneKey] = useState(0);
   const [config, setConfig] = useState<GithubConfig | null>(null);
@@ -35,6 +39,7 @@ export default function App() {
     if (!api) return;
     const list = dataOrThrow(await api.listSessions()) || [];
     setSessions(list);
+    if (api.listTags) setTags(dataOrThrow(await api.listTags()) || []);
     setActive((current) => { const meta = list.find((item) => item.id === current?.id); return current && meta ? { ...current, ...meta } : current; });
   }, [api]);
   const refreshRemote = useCallback(async (cfg: GithubConfig) => {
@@ -49,6 +54,7 @@ export default function App() {
       try {
         const list = dataOrThrow(await api.listSessions()) || [];
         setSessions(list);
+        if (api.listTags) setTags(dataOrThrow(await api.listTags()) || []);
         const remembered = localStorage.getItem(ACTIVE_KEY);
         const id = list.find((s) => s.id === remembered)?.id || list[0]?.id;
         if (id) { const session = dataOrThrow(await api.loadSession(id)); if (session) { setActive(session); localStorage.setItem(ACTIVE_KEY, id); } }
@@ -104,10 +110,18 @@ export default function App() {
   }, true);
   const select = (id: string) => { if (id === active?.id) return; void action(async () => { const session = dataOrThrow(await api!.loadSession(id)); if (session) activate(session); }, true); };
   const rename = (id: string, title: string) => void action(async () => { dataOrThrow(await api!.renameSession(id, title)); await refreshSessions(); });
+  const updateTags = async (id: string, next: string[]) => {
+    if (!api?.setSessionTags) throw new Error('Tags are unavailable. Rebuild the Go engine to use them.');
+    dataOrThrow(await api.setSessionTags(id, JSON.stringify(next)));
+    await refreshSessions();
+  };
+  const changeFilter = (next: string[]) => { setFilter(next); localStorage.setItem(FILTER_KEY, JSON.stringify(next)); };
+  const editTags = (id: string) => { if (id === active?.id) { setTagFocus((n) => n + 1); return; } void action(async () => { const session = dataOrThrow(await api!.loadSession(id)); if (session) { activate(session); setTagFocus((n) => n + 1); } }, true); };
   const remove = (id: string) => void action(async () => {
     dataOrThrow(await api!.deleteSession(id));
     const list = dataOrThrow(await api!.listSessions()) || [];
     setSessions(list);
+    if (typeof api!.listTags === 'function') setTags(dataOrThrow(await api!.listTags()) || []);
     if (active?.id === id) {
       if (list[0]) { const session = dataOrThrow(await api!.loadSession(list[0].id)); if (session) activate(session); }
       else { setActive(null); localStorage.removeItem(ACTIVE_KEY); }
@@ -139,8 +153,8 @@ export default function App() {
   let initialData: Parameters<typeof Excalidraw>[0]['initialData'] = undefined;
   if (active) { try { initialData = JSON.parse(active.sceneJSON); } catch { initialData = undefined; } }
   return <div className="app-shell">
-    <Sidebar sessions={sessions} activeId={active?.id} remote={remote} configured={!!config} repoLabel={config ? `${config.owner}/${config.repo}` : ''} collapsed={sidebarCollapsed} busy={busy} onToggle={() => setSidebarCollapsed(true)} onNew={create} onSelect={select} onRename={rename} onDelete={remove} onPull={pull} onRefresh={() => { if (config) void action(() => refreshRemote(config)); }} onSettings={() => setModal(true)}/>
-    <main className="workspace"><TopBar active={active} onMenu={() => setSidebarCollapsed((x) => !x)} onPush={push} onPull={() => { if (active?.githubPath) pull(active.githubPath); }} onExport={exportJSON} onSettings={() => setModal(true)} busy={busy}/>
+    <Sidebar sessions={sessions} tags={tags} filter={filter} onFilter={changeFilter} onEditTags={editTags} activeId={active?.id} remote={remote} configured={!!config} repoLabel={config ? `${config.owner}/${config.repo}` : ''} collapsed={sidebarCollapsed} busy={busy} onToggle={() => setSidebarCollapsed(true)} onNew={create} onSelect={select} onRename={rename} onDelete={remove} onPull={pull} onRefresh={() => { if (config) void action(() => refreshRemote(config)); }} onSettings={() => setModal(true)}/>
+    <main className="workspace"><TopBar active={active} tags={tags} tagFocus={tagFocus} onRename={rename} onSetTags={updateTags} onMenu={() => setSidebarCollapsed((x) => !x)} onPush={push} onPull={() => { if (active?.githubPath) pull(active.githubPath); }} onExport={exportJSON} onSettings={() => setModal(true)} busy={busy}/>
       <div className={`canvas-wrap ${busy ? 'canvas-busy' : ''}`}>{active ? <Excalidraw key={`${active.id}-${sceneKey}`} initialData={initialData} onChange={(elements, appState, files) => scheduleSave(active.id, serializeAsJSON(elements, appState, files, 'local'))}/> : <div className="empty-canvas"><div className="empty-art"><span>✳</span><i/><b/></div><span className="eyebrow">A LITTLE SPACE FOR BIG IDEAS</span><h1>Start with a blank canvas.</h1><p>Draw it out, make it yours, and keep all your ideas in one place.</p><button className="button button-dark" onClick={create} disabled={busy}><Plus size={17}/> Create a session <ArrowUpRight size={16}/></button></div>}</div>
       <div className="workspace-footer"><span><span className="online-dot"/> YOUR CREATIVE SPACE</span><span>MADE FOR IDEAS, BIG &amp; SMALL <span className="footer-spark">✳</span></span></div>
     </main>

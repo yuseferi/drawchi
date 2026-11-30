@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -55,7 +56,12 @@ func TestPushNewAndUpdate(t *testing.T) {
 							t.Errorf("new file included sha")
 						}
 					}
-					if body["content"] != base64.StdEncoding.EncodeToString([]byte(s.SceneJSON)) || body["branch"] != "main" || body["message"] != "chore(diagram): update My Diagram via GoExcali" {
+					decoded, err := base64.StdEncoding.DecodeString(body["content"].(string))
+					var got, want map[string]any
+					if err != nil || json.Unmarshal(decoded, &got) != nil || json.Unmarshal([]byte(s.SceneJSON), &want) != nil || !reflect.DeepEqual(got, want) {
+						t.Errorf("scene = %s, err %v", decoded, err)
+					}
+					if body["branch"] != "main" || body["message"] != "chore(diagram): update My Diagram via GoExcali" {
 						t.Errorf("body = %#v", body)
 					}
 					fmt.Fprint(w, `{"content":{"sha":"new"},"commit":{"html_url":"https://github.com/commit"}}`)

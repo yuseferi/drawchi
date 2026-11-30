@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDownToLine, ChevronLeft, FilePenLine, GitBranch, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ArrowDownToLine, ChevronLeft, FilePenLine, GitBranch, MoreHorizontal, Pencil, Plus, RefreshCw, Tag, Trash2 } from 'lucide-react';
 import type { RemoteFile, SessionMeta } from '../types/goexcali';
 import { StatusBadge } from './TopBar';
 
@@ -14,27 +14,32 @@ function timeAgo(value: string) {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-export default function Sidebar({ sessions, activeId, remote, configured, repoLabel, collapsed, busy, onToggle, onNew, onSelect, onRename, onDelete, onPull, onRefresh, onSettings }: {
+export default function Sidebar({ sessions, tags, filter, onFilter, onEditTags, activeId, remote, configured, repoLabel, collapsed, busy, onToggle, onNew, onSelect, onRename, onDelete, onPull, onRefresh, onSettings }: {
   sessions: SessionMeta[]; activeId?: string; remote: RemoteFile[]; configured: boolean; repoLabel: string; collapsed: boolean; busy: boolean;
+  tags: { tag: string; count: number }[]; filter: string[]; onFilter: (tags: string[]) => void; onEditTags: (id: string) => void;
   onToggle: () => void; onNew: () => void; onSelect: (id: string) => void; onRename: (id: string, title: string) => void; onDelete: (id: string) => void;
   onPull: (path: string) => void; onRefresh: () => void; onSettings: () => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [menu, setMenu] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const visible = sessions.filter((session) => session.title.toLowerCase().includes(search.trim().toLowerCase()) && filter.every((tag) => (session.tags || []).some((t) => t.toLowerCase() === tag.toLowerCase())));
   const commitRename = () => { if (editing && draft.trim()) onRename(editing, draft.trim()); setEditing(null); };
   if (collapsed) return null;
   return <aside className="sidebar">
     <div className="brand-row"><div className="brand"><span className="brand-mark"><span>✳</span></span><div><strong>goexcali<span className="brand-dot">.</span></strong><small>YOUR SPACE TO THINK</small></div></div><button className="icon-button collapse-button" onClick={onToggle} aria-label="Collapse sidebar"><ChevronLeft size={18}/></button></div>
     <div className="sidebar-content">
       <button className="new-button" onClick={onNew} disabled={busy}><Plus size={17}/><span>New session</span><span className="new-shortcut">+</span></button>
+      <div className="filter-area"><label className="search-label" htmlFor="session-search">Find a session</label><input id="session-search" className="session-search" type="search" placeholder="Search by title" value={search} onChange={(e) => setSearch(e.target.value)}/>{(tags.length > 0 || filter.length > 0) && <div className="filter-chips" aria-label="Filter sessions by tag"><button className={`filter-chip ${filter.length === 0 ? 'selected' : ''}`} aria-pressed={filter.length === 0} onClick={() => onFilter([])}>All <span>{sessions.length}</span></button>{tags.map(({ tag, count }) => { const selected = filter.some((t) => t.toLowerCase() === tag.toLowerCase()); return <button key={tag} className={`filter-chip ${selected ? 'selected' : ''}`} aria-pressed={selected} onClick={() => onFilter(selected ? filter.filter((t) => t.toLowerCase() !== tag.toLowerCase()) : [...filter, tag])}>{tag} <span>{count}</span></button>; })}{filter.filter((tag) => !tags.some((t) => t.tag.toLowerCase() === tag.toLowerCase())).map((tag) => <button key={tag} className="filter-chip selected" aria-pressed="true" onClick={() => onFilter(filter.filter((t) => t !== tag))}>{tag} <span>0</span></button>)}</div>}</div>
       <div className="section-heading"><span>YOUR SESSIONS</span><span className="section-count">{sessions.length.toString().padStart(2, '0')}</span></div>
       <div className="sessions-list">
         {sessions.length === 0 && <p className="sidebar-empty">No sessions yet. Start with a blank canvas.</p>}
-        {sessions.map((session) => <div key={session.id} className={`session-item ${session.id === activeId ? 'is-active' : ''}`}>
-          <div className="session-main" role="button" tabIndex={busy ? -1 : 0} onClick={() => { if (!busy) onSelect(session.id); }} onKeyDown={(e) => { if (!busy && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelect(session.id); } }} aria-current={session.id === activeId ? 'page' : undefined}><span className="session-icon"><FilePenLine size={16}/></span><span className="session-copy">{editing === session.id ? <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} onClick={(e) => e.stopPropagation()} onBlur={commitRename} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitRename(); } if (e.key === 'Escape') setEditing(null); }} /> : <strong>{session.title}</strong>}<span className="session-meta">{timeAgo(session.updatedAt)} <span className="meta-dot">·</span> <StatusBadge status={session.syncStatus}/></span></span></div>
-          <button className="session-more icon-button" aria-label={`Actions for ${session.title}`} onClick={() => setMenu(menu === session.id ? null : session.id)}><MoreHorizontal size={17}/></button>
-          {menu === session.id && <div className="item-menu"><button onClick={() => { setDraft(session.title); setEditing(session.id); setMenu(null); }}><Pencil size={14}/> Rename</button><button className="danger" onClick={() => { setMenu(null); if (window.confirm(`Delete “${session.title}”? This cannot be undone.`)) onDelete(session.id); }}><Trash2 size={14}/> Delete</button></div>}
+        {sessions.length > 0 && visible.length === 0 && <p className="sidebar-empty">No sessions match your search or tags. <button className="clear-filters" onClick={() => { setSearch(''); onFilter([]); }}>Clear filters</button></p>}
+        {visible.map((session) => <div key={session.id} className={`session-item ${session.id === activeId ? 'is-active' : ''}`}>
+          <div className="session-main" role="button" tabIndex={busy ? -1 : 0} onClick={() => { if (!busy) onSelect(session.id); }} onKeyDown={(e) => { if (!busy && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelect(session.id); } }} aria-current={session.id === activeId ? 'page' : undefined}><span className="session-icon"><FilePenLine size={16}/></span><span className="session-copy">{editing === session.id ? <input aria-label="Session title" autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} onClick={(e) => e.stopPropagation()} onBlur={commitRename} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitRename(); } if (e.key === 'Escape') setEditing(null); }} /> : <strong>{session.title}</strong>}<span className="session-meta">{timeAgo(session.updatedAt)} <span className="meta-dot">·</span> <StatusBadge status={session.syncStatus}/></span>{(session.tags || []).length > 0 && <span className="session-tags">{session.tags.slice(0, 2).map((tag) => <span key={tag} title={tag}>{tag}</span>)}{session.tags.length > 2 && <span>+{session.tags.length - 2}</span>}</span>}</span></div>
+          <button className="session-more icon-button" aria-label={`Actions for ${session.title}`} aria-expanded={menu === session.id} onClick={() => setMenu(menu === session.id ? null : session.id)}><MoreHorizontal size={17}/></button>
+          {menu === session.id && <div className="item-menu" onKeyDown={(e) => { if (e.key === 'Escape') setMenu(null); }}><button onClick={() => { setDraft(session.title); setEditing(session.id); setMenu(null); }}><Pencil size={14}/> Rename</button><button onClick={() => { setMenu(null); onEditTags(session.id); }}><Tag size={14}/> Edit tags</button><button className="danger" onClick={() => { setMenu(null); if (window.confirm(`Delete “${session.title}”? This cannot be undone.`)) onDelete(session.id); }}><Trash2 size={14}/> Delete</button></div>}
         </div>)}
       </div>
       <div className="section-heading repo-heading"><span>GITHUB REPOSITORY</span><button className="icon-button tiny-button" onClick={onRefresh} disabled={!configured || busy} title="Refresh remote files" aria-label="Refresh remote files"><RefreshCw size={14}/></button></div>

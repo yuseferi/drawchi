@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"syscall/js"
 
 	"github.com/yuseferi/goexcali/internal/github"
@@ -126,6 +127,25 @@ func main() {
 		}
 		return nil, m.Delete(id)
 	})
+	add("setSessionTags", func(a []js.Value) (any, error) {
+		id, err := arg(a, 0)
+		if err != nil {
+			return nil, err
+		}
+		raw, err := arg(a, 1)
+		if err != nil {
+			return nil, err
+		}
+		var tags []string
+		if !strings.HasPrefix(strings.TrimSpace(raw), "[") {
+			return nil, fmt.Errorf("invalid tags JSON: expected an array of strings")
+		}
+		if err := json.Unmarshal([]byte(raw), &tags); err != nil {
+			return nil, fmt.Errorf("invalid tags JSON: %w", err)
+		}
+		return m.SetTags(id, tags)
+	})
+	add("listTags", func(_ []js.Value) (any, error) { return m.ListTags() })
 	add("getGithubConfig", func(_ []js.Value) (any, error) { return m.GetConfig() })
 	add("setGithubConfig", func(a []js.Value) (any, error) {
 		c, e := config(a)

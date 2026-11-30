@@ -1,4 +1,5 @@
-import { ArrowDownToLine, ArrowUpFromLine, Download, Menu, Settings2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowDownToLine, ArrowUpFromLine, Download, Menu, Pencil, Plus, Settings2, X } from 'lucide-react';
 import type { SessionMeta } from '../types/goexcali';
 
 export function StatusBadge({ status }: { status: SessionMeta['syncStatus'] }) {
@@ -6,18 +7,47 @@ export function StatusBadge({ status }: { status: SessionMeta['syncStatus'] }) {
   return <span className={`status status-${status}`}><span />{label}</span>;
 }
 
-export default function TopBar({ active, onMenu, onPush, onPull, onExport, onSettings, busy }: {
-  active: SessionMeta | null; onMenu: () => void; onPush: () => void; onPull: () => void;
-  onExport: () => void; onSettings: () => void; busy: boolean;
+export default function TopBar({ active, tags, tagFocus, onRename, onSetTags, onMenu, onPush, onPull, onExport, onSettings, busy }: {
+  active: SessionMeta | null; tags: { tag: string; count: number }[]; tagFocus: number;
+  onRename: (id: string, title: string) => void; onSetTags: (id: string, tags: string[]) => Promise<void>;
+  onMenu: () => void; onPush: () => void; onPull: () => void; onExport: () => void; onSettings: () => void; busy: boolean;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [tagDraft, setTagDraft] = useState('');
+  const [tagError, setTagError] = useState('');
+  const [tagBusy, setTagBusy] = useState(false);
+  const [tagOpen, setTagOpen] = useState(false);
+  const tagInput = useRef<HTMLInputElement>(null);
+  const canceled = useRef(false);
+  useEffect(() => { setEditing(false); setTagOpen(false); setTagDraft(''); setTagError(''); }, [active?.id]);
+  useEffect(() => { if (tagFocus) { setTagOpen(true); requestAnimationFrame(() => tagInput.current?.focus()); } }, [tagFocus, active?.id]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'F2' && active && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement) && !(e.target instanceof HTMLElement && e.target.isContentEditable)) { e.preventDefault(); setDraft(active.title); setEditing(true); }
+    };
+    window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
+  }, [active]);
+  const beginRename = () => { if (active && !busy) { canceled.current = false; setDraft(active.title); setEditing(true); } };
+  const commit = () => { if (!canceled.current && active && draft.trim() && draft.trim() !== active.title) onRename(active.id, draft.trim()); setEditing(false); canceled.current = false; };
+  const saveTags = async (next: string[], clear = false) => {
+    if (!active || tagBusy) return;
+    setTagBusy(true); setTagError('');
+    try { await onSetTags(active.id, next); if (clear) setTagDraft(''); }
+    catch (e) { setTagError(e instanceof Error ? e.message : String(e)); }
+    finally { setTagBusy(false); }
+  };
+  const addTag = (value: string) => { const tag = value.trim().replace(/\s+/g, ' '); if (!tag) return; void saveTags([...(active?.tags || []), tag], true); };
   return <header className="topbar">
-    <div className="topbar-title"><button className="icon-button menu-button" onClick={onMenu} aria-label="Toggle sidebar"><Menu size={19} /></button><div className="title-stack"><span className="eyebrow">WORKSPACE / CANVAS</span><div className="title-row"><strong>{active?.title || 'Your workspace'}</strong>{active && <StatusBadge status={active.syncStatus} />}</div></div></div>
+    <div className="topbar-title"><button className="icon-button menu-button" onClick={onMenu} aria-label="Toggle sidebar"><Menu size={19} /></button><div className="title-stack"><span className="eyebrow">WORKSPACE / CANVAS</span><div className="title-row">{active ? editing ? <input className="title-input" autoFocus aria-label="Session title" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.target.select()} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } if (e.key === 'Escape') { canceled.current = true; e.currentTarget.blur(); } }} /> : <button className="title-edit" onClick={beginRename} aria-label={`Rename ${active.title}`} title="Rename session (F2)"><strong>{active.title}</strong><Pencil size={13}/></button> : <strong>Your workspace</strong>}{active && <StatusBadge status={active.syncStatus} />}</div></div>
+      {active && <div className="tag-control"><button className="tag-trigger" aria-expanded={tagOpen} aria-controls="tag-editor" onClick={() => { setTagOpen(!tagOpen); if (!tagOpen) requestAnimationFrame(() => tagInput.current?.focus()); }}><span className="tag-trigger-label">{(active.tags || []).length ? active.tags.slice(0, 2).join(' · ') + (active.tags.length > 2 ? ` +${active.tags.length - 2}` : '') : 'Add tags'}</span><Plus size={13}/></button>{tagOpen && <div className="tag-editor" id="tag-editor" onKeyDown={(e) => { if (e.key === 'Escape') { setTagOpen(false); } }}><div className="tag-editor-heading"><strong>Session tags</strong><button className="icon-button" aria-label="Close tag editor" onClick={() => setTagOpen(false)}><X size={15}/></button></div><p>Organize this session with tags.</p><div className="editable-tags">{(active.tags || []).map((tag) => <span className="editable-tag" key={tag}>{tag}<button disabled={tagBusy} aria-label={`Remove ${tag} tag`} onClick={() => void saveTags((active.tags || []).filter((t) => t !== tag))}><X size={12}/></button></span>)}</div><label className="tag-input-label" htmlFor="tag-input">Add a tag</label><input ref={tagInput} id="tag-input" list="existing-tags" placeholder="Type a tag and press Enter" value={tagDraft} disabled={tagBusy} aria-describedby={tagError ? 'tag-error' : 'tag-help'} onChange={(e) => { const v = e.target.value; if (v.endsWith(',')) addTag(v.slice(0, -1)); else setTagDraft(v); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTag(tagDraft); } else if (e.key === 'Backspace' && !tagDraft && (active.tags || []).length) { e.preventDefault(); void saveTags(active.tags.slice(0, -1)); } }}/><datalist id="existing-tags">{tags.filter(({ tag }) => !(active.tags || []).some((t) => t.toLowerCase() === tag.toLowerCase())).map(({ tag }) => <option key={tag} value={tag}/>)}</datalist><span id="tag-help" className="tag-help">Press Enter or comma to add.</span>{tagError && <span className="tag-error" id="tag-error" role="alert">{tagError}</span>}</div>}</div>}
+    </div>
     <div className="top-actions">
       <button className="top-action" onClick={onPull} disabled={!active?.githubPath || busy} title={active?.githubPath ? 'Pull latest version' : 'This session is not linked to GitHub'}><ArrowDownToLine size={16} /><span>Pull latest</span></button>
-      <button className="top-action" onClick={onExport} disabled={!active || busy}><Download size={16} /><span>Export</span></button>
+      <button className="top-action" onClick={onExport} disabled={!active || busy} title="Export"><Download size={16} /><span>Export</span></button>
       <div className="action-divider" />
       <button className="icon-button settings-button" onClick={onSettings} title="GitHub settings" aria-label="GitHub settings"><Settings2 size={18} /></button>
-      <button className="button button-dark" onClick={onPush} disabled={!active || busy}><ArrowUpFromLine size={16} /><span>Push to GitHub</span></button>
+      <button className="button button-dark" onClick={onPush} disabled={!active || busy} title="Push to GitHub"><ArrowUpFromLine size={16} /><span>Push to GitHub</span></button>
     </div>
   </header>;
 }

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 type apiError struct {
@@ -255,7 +255,7 @@ func (c *Client) Check(ctx context.Context, token, owner, repoName, branch strin
 		return report, nil
 	}
 	pass(2, "Branch "+checkedBranch+" exists")
-	status, writeErr := c.request(ctx, cfg, http.MethodPost, repoPath(cfg)+"/git/blobs", map[string]string{"content": "drawvault connection check", "encoding": "utf-8"}, nil)
+	status, writeErr := c.request(ctx, cfg, http.MethodPost, repoPath(cfg)+"/git/blobs", map[string]string{"content": "drawchi connection check", "encoding": "utf-8"}, nil)
 	if writeErr != nil {
 		if status == http.StatusForbidden {
 			var apiErr *apiError

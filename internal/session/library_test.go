@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 func TestLibraryValidationAndStorage(t *testing.T) {

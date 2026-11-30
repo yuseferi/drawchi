@@ -1,6 +1,6 @@
 package workspace
 
-import "github.com/yuseferi/drawvault/internal/provider"
+import "github.com/yuseferi/drawchi/internal/provider"
 
 // Result is the JSON envelope used by the Wasm bridge.
 type Result struct {

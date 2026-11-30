@@ -1,6 +1,6 @@
 # Plan: storage locations and setup wizard
 
-Status: proposed · Target: v0.5 (after the drawvault rename in v0.4)
+Status: proposed · Target: v0.5 (after the drawchi rename in v0.4)
 
 ## Goals
 
@@ -25,7 +25,7 @@ Step 1  Where should this drawing live?
         [ This browser ]  [ GitHub ]  [ Google Drive ]           ← big cards, connected accounts listed under each
 
 Step 2a GitHub  ─ not connected:
-          1. "Create a token for drawvault"  → opens GitHub's form pre-filled
+          1. "Create a token for drawchi"  → opens GitHub's form pre-filled
              (name, description, Contents: Read and write, 90-day expiry).
              Optional "Need a new repo?" → github.com/new?name=my-drawings&visibility=private
           2. Paste the token. It's checked immediately (token / repo / write checks, already built).

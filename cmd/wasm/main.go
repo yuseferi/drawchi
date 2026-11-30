@@ -10,12 +10,12 @@ import (
 	"syscall/js"
 	"time"
 
-	"github.com/yuseferi/drawvault/internal/accounts"
-	"github.com/yuseferi/drawvault/internal/gdrive"
-	"github.com/yuseferi/drawvault/internal/github"
-	"github.com/yuseferi/drawvault/internal/provider"
-	"github.com/yuseferi/drawvault/internal/session"
-	"github.com/yuseferi/drawvault/internal/workspace"
+	"github.com/yuseferi/drawchi/internal/accounts"
+	"github.com/yuseferi/drawchi/internal/gdrive"
+	"github.com/yuseferi/drawchi/internal/github"
+	"github.com/yuseferi/drawchi/internal/provider"
+	"github.com/yuseferi/drawchi/internal/session"
+	"github.com/yuseferi/drawchi/internal/workspace"
 )
 
 var version = "dev"
@@ -389,7 +389,8 @@ func main() {
 		}
 		return w.PatchSettings(s)
 	})
+	js.Global().Set("drawchi", api)
+	// Deprecated bridge alias retained for one release.
 	js.Global().Set("drawvault", api)
-	js.Global().Set("goexcali", api)
 	select {}
 }

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yuseferi/drawvault/internal/session"
+	"github.com/yuseferi/drawchi/internal/session"
 )
 
 func TestBackupTokensAndDedupe(t *testing.T) {

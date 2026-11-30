@@ -1,4 +1,4 @@
-module github.com/yuseferi/drawvault
+module github.com/yuseferi/drawchi
 
 go 1.26.1
 

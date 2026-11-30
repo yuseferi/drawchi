@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/yuseferi/drawvault/internal/accounts"
-	"github.com/yuseferi/drawvault/internal/provider"
-	"github.com/yuseferi/drawvault/internal/session"
+	"github.com/yuseferi/drawchi/internal/accounts"
+	"github.com/yuseferi/drawchi/internal/provider"
+	"github.com/yuseferi/drawchi/internal/session"
 )
 
 func TestBackupAccountsAndSettings(t *testing.T) {
@@ -19,6 +19,15 @@ func TestBackupAccountsAndSettings(t *testing.T) {
 	b, err := w.ExportBackup(false, "v-test")
 	if err != nil || b.Accounts != nil || b.AppVersion != "v-test" || len(b.Sessions) != 1 {
 		t.Fatalf("%+v %v", b, err)
+	}
+	if b.Format != "drawchi-backup" {
+		t.Fatal(b.Format)
+	}
+	legacy := b
+	legacy.Format = "drawvault-backup"
+	legacyRaw, _ := json.Marshal(legacy)
+	if _, err := w.ImportBackup(string(legacyRaw), "merge"); err != nil {
+		t.Fatal(err)
 	}
 	b.CreatedAt = "2099-01-01T00:00:00Z"
 	b.Accounts = []accounts.BackupAccount{{ID: "gh", Provider: "github", Login: "Test", Token: "secret"}, {ID: "gd", Provider: "gdrive", Login: "a", Token: "never"}}

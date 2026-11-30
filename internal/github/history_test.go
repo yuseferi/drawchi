@@ -9,7 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 func TestHistoryRevisionAndSibling(t *testing.T) {

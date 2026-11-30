@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 var ctx = context.Background()
@@ -299,7 +299,7 @@ func TestErrors(t *testing.T) {
 		{401, "", "auth_required", "Google sign-in expired — reconnect Google Drive"},
 		{403, "rateLimitExceeded", "rate_limited", "rate limit"},
 		{403, "userRateLimitExceeded", "rate_limited", "rate limit"},
-		{403, "insufficientPermissions", "forbidden", "drive.file only sees files drawvault created or you picked"},
+		{403, "insufficientPermissions", "forbidden", "drive.file only sees files drawchi created or you picked"},
 		{404, "", "not_found", "not found"},
 		{500, "", "", "HTTP 500"},
 	}

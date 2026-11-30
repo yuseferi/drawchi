@@ -1,4 +1,4 @@
-# drawvault assets
+# drawchi assets
 
 | Asset | Purpose | Dimensions |
 | --- | --- | --- |
@@ -13,7 +13,6 @@
 | `social-preview.png` | GitHub social preview | 1280 × 640 |
 | `architecture.png` | Browser, Go Wasm, storage and GitHub diagram | 1600 × 720 |
 | `screenshot-workspace.png` | Real workspace with sample sessions and a diagram | 2880 × 1800 |
-| `screenshot-github-settings.png` | GitHub token step before any credentials are entered | 2880 × 1800 |
 | `screenshot-wizard.png` | Save to… wizard, GitHub review step | 1440 × 900 |
 
 ## Regenerate
@@ -37,7 +36,7 @@ cd web && npx vite preview --host 127.0.0.1 --port 4182
 In another terminal, from the repository root:
 
 ```sh
-TOK="$(gh auth token)" DRAWVAULT_URL=http://127.0.0.1:4182/ npm --prefix scripts/assets run screenshot
+TOK="$(gh auth token)" DRAWCHI_URL=http://127.0.0.1:4182/ npm --prefix scripts/assets run screenshot
 ```
 
-The script launches a fresh headless Chrome context, seeds five tagged sessions, and captures the workspace at 1440 × 900 with device scale factor 2. With `TOK` set it also captures the empty token step and uses the private throwaway `yuseferi/drawvault-e2e` repository to reach the review step; it never presses Save here. No token appears in the screenshots. Without `TOK`, only the workspace is captured. Set `CHROME_PATH` to use another Chrome installation. Stop the preview server after capture.
+The script launches a fresh headless Chrome context, seeds five tagged sessions, and captures the workspace at 1440 × 900 with device scale factor 2. With `TOK` set it also captures the empty token step and uses the private throwaway `yuseferi/drawchi-e2e` repository to reach the review step; it never presses Save here. No token appears in the screenshots. Without `TOK`, only the workspace is captured. Set `CHROME_PATH` to use another Chrome installation. Stop the preview server after capture.

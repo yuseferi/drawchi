@@ -33,6 +33,7 @@ func apply(scene []byte, ops []Op) ([]byte, error) {
 		if err := decoder.Decode(&e); err != nil {
 			return nil, err
 		}
+		readLegacyMetadata(e)
 		all = append(all, &editable{e: e, raw: raw})
 		if idx := str(e, "index"); idx > last {
 			last = idx
@@ -72,11 +73,11 @@ func apply(scene []byte, ops []Op) ([]byte, error) {
 			typ := str(v.e, "type")
 			switch typ {
 			case "rectangle", "ellipse", "diamond", "image", "frame", "magicframe":
-				if str(object(v.e["customData"]), "drawvaultGroupContainer") == "" {
+				if str(object(v.e["customData"]), "drawchiGroupContainer") == "" {
 					return v
 				}
 			case "text":
-				yes, _ := object(v.e["customData"])["drawvaultNode"].(bool)
+				yes, _ := object(v.e["customData"])["drawchiNode"].(bool)
 				if yes {
 					return v
 				}
@@ -172,7 +173,7 @@ func apply(scene []byte, ops []Op) ([]byte, error) {
 					continue
 				}
 				active = append(active, v)
-				if n.Group != "" && str(object(v.e["customData"]), "drawvaultGroupContainer") == n.Group {
+				if n.Group != "" && str(object(v.e["customData"]), "drawchiGroupContainer") == n.Group {
 					group = v
 					continue
 				}
@@ -190,8 +191,12 @@ func apply(scene []byte, ops []Op) ([]byte, error) {
 			var neighbor *editable
 			if raw := doc["customData"]; len(raw) > 0 {
 				var meta map[string]any
-				if json.Unmarshal(raw, &meta) == nil && meta["drawvaultDirection"] == "TB" {
-					vertical = true
+				if json.Unmarshal(raw, &meta) == nil {
+					direction, ok := meta["drawchiDirection"]
+					if !ok {
+						direction = meta["drawvaultDirection"]
+					}
+					vertical = direction == "TB"
 				}
 			}
 			for _, future := range ops[opIndex+1:] {
@@ -262,7 +267,7 @@ func apply(scene []byte, ops []Op) ([]byte, error) {
 						continue
 					}
 					m := object(v.e["customData"])
-					if str(m, "drawvaultGroup") == n.Group || str(m, "drawvaultGroupLabel") == n.Group {
+					if str(m, "drawchiGroup") == n.Group || str(m, "drawchiGroupLabel") == n.Group {
 						continue
 					}
 					r := bounds(v.e)
@@ -270,7 +275,7 @@ func apply(scene []byte, ops []Op) ([]byte, error) {
 						continue
 					}
 					spacing := 0.0
-					if str(m, "drawvaultGroupContainer") != "" {
+					if str(m, "drawchiGroupContainer") != "" {
 						spacing = 40
 					}
 					if desired.expanded(spacing).intersects(r) && !old.expanded(spacing).intersects(r) {
@@ -461,7 +466,7 @@ func apply(scene []byte, ops []Op) ([]byte, error) {
 			var title *editable
 			for _, v := range all {
 				if !v.removed && !deleted(v.e) {
-					if yes, _ := object(v.e["customData"])["drawvaultTitle"].(bool); yes {
+					if yes, _ := object(v.e["customData"])["drawchiTitle"].(bool); yes {
 						title = v
 						break
 					}
@@ -480,7 +485,7 @@ func apply(scene []byte, ops []Op) ([]byte, error) {
 				t := textElement(newID("title", "title"), op.Label, 100, top-80, math.Max(200, float64(len(op.Label))*17), 40, 32, nil)
 				t["text"] = op.Label
 				t["textAlign"] = "left"
-				metadata(t)["drawvaultTitle"] = true
+				metadata(t)["drawchiTitle"] = true
 				appendElements(t)
 			} else if title != nil {
 				if op.Label == "" {

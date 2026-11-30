@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 // maxBackupScene bounds one imported scene (embedded images make scenes large, but a backup
@@ -24,7 +24,7 @@ func validBackupScene(scene string) bool {
 	return json.Unmarshal([]byte(scene), &doc) == nil && doc.Type == "excalidraw" && doc.Version == 2 && doc.Elements != nil
 }
 
-// validBackupID accepts the ids drawvault generates (hex) and other simple identifiers, and
+// validBackupID accepts the ids drawchi generates (hex) and other simple identifiers, and
 // rejects anything that could confuse storage keys or the UI.
 func validBackupID(id string) bool {
 	if id == "" || len(id) > 64 {
@@ -38,7 +38,7 @@ func validBackupID(id string) bool {
 	return true
 }
 
-// sanitizeBackupMeta resets fields that drawvault can't trust from a file to safe values.
+// sanitizeBackupMeta resets fields that drawchi can't trust from a file to safe values.
 func sanitizeBackupMeta(m Meta) Meta {
 	switch m.SyncStatus {
 	case "local", "synced", "modified", "conflict":

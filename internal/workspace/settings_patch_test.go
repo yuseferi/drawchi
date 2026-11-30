@@ -3,8 +3,8 @@ package workspace
 import (
 	"testing"
 
-	"github.com/yuseferi/drawvault/internal/accounts"
-	"github.com/yuseferi/drawvault/internal/session"
+	"github.com/yuseferi/drawchi/internal/accounts"
+	"github.com/yuseferi/drawchi/internal/session"
 )
 
 func TestPatchSettingsKeepsOtherFields(t *testing.T) {

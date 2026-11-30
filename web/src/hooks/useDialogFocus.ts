@@ -37,7 +37,7 @@ function lostFocus(event: FocusEvent) {
 // The last element focused outside any open dialog: the dialog's opener. Needed because a
 // dialog usually moves focus into itself (autoFocus) before the observer below notices it.
 let lastOutside: HTMLElement | null = null;
-// Only drawvault's own dialogs. Excalidraw renders popovers (colour pickers, menus) with
+// Only drawchi's own dialogs. Excalidraw renders popovers (colour pickers, menus) with
 // role="dialog" aria-modal="true" inside the canvas; treating those as modals made the whole
 // workspace inert and blocked drawing.
 const APP_DIALOGS = '[role="dialog"][aria-modal="true"]:not(.excalidraw [role="dialog"])';

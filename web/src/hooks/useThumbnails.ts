@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { exportToSvg } from '@excalidraw/excalidraw';
-import type { DrawvaultAPI, SessionMeta } from '../types/drawvault';
+import type { DrawchiAPI, SessionMeta } from '../types/drawchi';
 
-export function useThumbnails(api: DrawvaultAPI | undefined, sessions: SessionMeta[]) {
+export function useThumbnails(api: DrawchiAPI | undefined, sessions: SessionMeta[]) {
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
   const signature = sessions.map(s => `${s.id}:${s.updatedAt}`).join('|');
   useEffect(() => {

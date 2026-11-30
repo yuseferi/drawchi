@@ -9,7 +9,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 // (see EXCALIDRAW_ASSET_PATH in src/main.tsx) rather than fetched from esm.sh.
 function excalidrawFonts(): Plugin {
   return {
-    name: 'drawvault-excalidraw-fonts',
+    name: 'drawchi-excalidraw-fonts',
     configResolved(config) {
       const src = fileURLToPath(new URL('./node_modules/@excalidraw/excalidraw/dist/prod/fonts', import.meta.url));
       if (!existsSync(src)) throw new Error(`Excalidraw fonts not found at ${src}; run npm ci`);
@@ -19,12 +19,12 @@ function excalidrawFonts(): Plugin {
 }
 
 const base = process.env.BASE_PATH || '/';
-const wasmPath = fileURLToPath(new URL('./public/drawvault.wasm', import.meta.url));
+const wasmPath = fileURLToPath(new URL('./public/drawchi.wasm', import.meta.url));
 
 export default defineConfig({
   base,
   define: {
-    __DRAWVAULT_WASM_SIZE__: JSON.stringify(existsSync(wasmPath) ? statSync(wasmPath).size : 0),
+    __DRAWCHI_WASM_SIZE__: JSON.stringify(existsSync(wasmPath) ? statSync(wasmPath).size : 0),
   },
   plugins: [
     react(), tailwindcss(), excalidrawFonts(),
@@ -34,8 +34,8 @@ export default defineConfig({
       injectRegister: null,
       devOptions: { enabled: false },
       manifest: {
-        name: 'drawvault',
-        short_name: 'drawvault',
+        name: 'drawchi',
+        short_name: 'drawchi',
         description: 'Every diagram, versioned. A local-first Excalidraw workspace.',
         theme_color: '#f8f8f5',
         background_color: '#f8f8f5',
@@ -65,7 +65,7 @@ export default defineConfig({
           {
             urlPattern: ({ url, sameOrigin }) => sameOrigin && (/\/fonts\//.test(url.pathname) || /\/assets\/[^/]+\.woff2$/.test(url.pathname)),
             handler: 'CacheFirst',
-            options: { cacheName: 'drawvault-fonts' },
+            options: { cacheName: 'drawchi-fonts' },
           },
         ],
       },

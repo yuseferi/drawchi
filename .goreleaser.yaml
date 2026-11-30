@@ -1,16 +1,16 @@
 version: 2
 
-project_name: drawvault
+project_name: drawchi
 
 before:
   hooks:
-    - sh -c 'BASE_PATH=/drawvault/ VERSION={{ .Tag }} make build'
-    - sh -c 'tar -czf web/drawvault-web_{{ .Version }}.tar.gz -C web/dist .'
+    - sh -c 'BASE_PATH=/drawchi/ VERSION={{ .Tag }} make build'
+    - sh -c 'tar -czf web/drawchi-web_{{ .Version }}.tar.gz -C web/dist .'
 
 builds:
-  - id: drawvault
-    main: ./cmd/drawvault
-    binary: drawvault
+  - id: drawchi
+    main: ./cmd/drawchi
+    binary: drawchi
     env:
       - CGO_ENABLED=0
     goos: [linux, darwin, windows]
@@ -19,9 +19,9 @@ builds:
       - -s -w -X main.version={{ .Version }}
 
 archives:
-  - id: drawvault
-    ids: [drawvault]
-    name_template: 'drawvault_{{ .Version }}_{{ .Os }}_{{ .Arch }}'
+  - id: drawchi
+    ids: [drawchi]
+    name_template: 'drawchi_{{ .Version }}_{{ .Os }}_{{ .Arch }}'
     formats: [tar.gz]
     format_overrides:
       - goos: windows
@@ -31,8 +31,8 @@ checksum:
   name_template: SHA256SUMS
   algorithm: sha256
   extra_files:
-    - glob: web/drawvault-web_{{ .Version }}.tar.gz
-    - glob: web/dist/drawvault.wasm
+    - glob: web/drawchi-web_{{ .Version }}.tar.gz
+    - glob: web/dist/drawchi.wasm
     - glob: web/dist/wasm_exec.js
 
 changelog:
@@ -60,9 +60,9 @@ changelog:
 release:
   github:
     owner: yuseferi
-    name: drawvault
+    name: drawchi
   draft: false
   extra_files:
-    - glob: web/drawvault-web_{{ .Version }}.tar.gz
-    - glob: web/dist/drawvault.wasm
+    - glob: web/drawchi-web_{{ .Version }}.tar.gz
+    - glob: web/dist/drawchi.wasm
     - glob: web/dist/wasm_exec.js

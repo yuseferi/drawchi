@@ -13,10 +13,10 @@ import (
 	"sync"
 	"unicode"
 
-	"github.com/yuseferi/drawvault/internal/accounts"
-	"github.com/yuseferi/drawvault/internal/github"
-	"github.com/yuseferi/drawvault/internal/provider"
-	"github.com/yuseferi/drawvault/internal/session"
+	"github.com/yuseferi/drawchi/internal/accounts"
+	"github.com/yuseferi/drawchi/internal/github"
+	"github.com/yuseferi/drawchi/internal/provider"
+	"github.com/yuseferi/drawchi/internal/session"
 )
 
 // Legacy prefix retained for localStorage compatibility.
@@ -412,7 +412,7 @@ func (w *Workspace) push(ctx context.Context, s session.Session, force bool) (Sy
 			return SyncResult{}, e
 		}
 	}
-	r, e := p.Write(ctx, c, s.Location, data, s.Location.Rev, force, "chore(diagram): update "+s.Title+" via drawvault")
+	r, e := p.Write(ctx, c, s.Location, data, s.Location.Rev, force, "chore(diagram): update "+s.Title+" via drawchi")
 	w.observe(s.Location, c, e)
 	var conflict *provider.ConflictError
 	if errors.As(e, &conflict) {

@@ -12,10 +12,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/yuseferi/drawvault/internal/accounts"
-	"github.com/yuseferi/drawvault/internal/github"
-	"github.com/yuseferi/drawvault/internal/provider"
-	"github.com/yuseferi/drawvault/internal/session"
+	"github.com/yuseferi/drawchi/internal/accounts"
+	"github.com/yuseferi/drawchi/internal/github"
+	"github.com/yuseferi/drawchi/internal/provider"
+	"github.com/yuseferi/drawchi/internal/session"
 )
 
 type resolvingProfiles struct {
@@ -438,7 +438,7 @@ func TestPushConflictResolutions(t *testing.T) {
 			ctx := context.Background()
 			w.Sessions.SetTags(s.ID, []string{"Tag"})
 			r, e := w.Sync(ctx, s.ID, "push")
-			if e != nil || r.Meta.SyncStatus != "synced" || r.Meta.Location.Branch != "main" || !strings.Contains(string(f.data), `"drawvault"`) || f.message != "chore(diagram): update Hello via drawvault" {
+			if e != nil || r.Meta.SyncStatus != "synced" || r.Meta.Location.Branch != "main" || !strings.Contains(string(f.data), `"drawchi"`) || f.message != "chore(diagram): update Hello via drawchi" {
 				t.Fatal(r, e, string(f.data))
 			}
 			if _, e = w.Sessions.Save(s.ID, `{"type":"excalidraw","elements":[1]}`); e != nil {

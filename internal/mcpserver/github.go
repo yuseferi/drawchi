@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yuseferi/drawvault/internal/cli"
-	"github.com/yuseferi/drawvault/internal/github"
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/cli"
+	"github.com/yuseferi/drawchi/internal/github"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 type GitHubBackend struct {
@@ -65,7 +65,7 @@ func (b *GitHubBackend) ready(ctx context.Context) error {
 	}
 	token := cli.ResolveToken(ctx, "")
 	if token == "" {
-		return errors.New("GitHub token required. Set GITHUB_TOKEN or run `gh auth login` (then retry); DRAWVAULT_TOKEN and GH_TOKEN are also supported")
+		return errors.New("GitHub token required. Set DRAWCHI_TOKEN or GITHUB_TOKEN, or run `gh auth login` (then retry); DRAWVAULT_TOKEN and GH_TOKEN are also supported")
 	}
 	cred := provider.Credentials{Token: token}
 	loc := b.loc
@@ -168,9 +168,9 @@ func (b *GitHubBackend) Write(ctx context.Context, p string, data []byte, base, 
 	}
 	// A known CLI base must not be silently discarded if someone changed the remote.
 	if known := state.Files[p]; known != "" && known != base {
-		return File{}, errors.New("conflict: remote revision differs from .drawvault/state.json; sync before writing")
+		return File{}, errors.New("conflict: remote revision differs from .drawchi/state.json; sync before writing")
 	}
-	r, err := b.client.Write(ctx, b.cred, loc, data, base, false, fmt.Sprintf("chore(diagram): %s %s via drawvault MCP", verb, path.Base(p)))
+	r, err := b.client.Write(ctx, b.cred, loc, data, base, false, fmt.Sprintf("chore(diagram): %s %s via drawchi MCP", verb, path.Base(p)))
 	if err != nil {
 		return File{}, err
 	}

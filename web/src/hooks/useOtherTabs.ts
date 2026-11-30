@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 
-const CHANNEL = 'drawvault-tabs';
+const CHANNEL = 'drawchi-tabs';
 
 /**
- * Reports whether drawvault is open in another tab of this browser.
+ * Reports whether drawchi is open in another tab of this browser.
  *
  * Tabs share the same localStorage and IndexedDB but each runs its own engine, so two tabs
  * editing at once can overwrite each other's changes. The app can't lock across tabs, so it

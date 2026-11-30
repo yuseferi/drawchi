@@ -153,7 +153,7 @@ func (b *LocalBackend) Write(ctx context.Context, p string, data []byte, base, v
 	var temp string
 	var f *os.File
 	for range 10 {
-		temp = path.Join(path.Dir(p), fmt.Sprintf(".drawvault-%d-%d.tmp", os.Getpid(), time.Now().UnixNano()))
+		temp = path.Join(path.Dir(p), fmt.Sprintf(".drawchi-%d-%d.tmp", os.Getpid(), time.Now().UnixNano()))
 		f, err = b.root.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if !errors.Is(err, os.ErrExist) {
 			break

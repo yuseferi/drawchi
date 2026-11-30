@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/yuseferi/drawvault/internal/provider"
-	"github.com/yuseferi/drawvault/internal/session"
+	"github.com/yuseferi/drawchi/internal/provider"
+	"github.com/yuseferi/drawchi/internal/session"
 )
 
 func TestEnvelopeCacheAndVerifier(t *testing.T) {

@@ -29,8 +29,23 @@ func parseScene(data []byte) (map[string]json.RawMessage, []element, error) {
 		if e == nil {
 			return nil, nil, fmt.Errorf("diagram: invalid element")
 		}
+		readLegacyMetadata(e)
 	}
 	return doc, es, nil
+}
+
+// Older diagrams use drawvault-prefixed customData. Preserve it while exposing
+// the new names to the editor and summarizer, preferring new metadata if present.
+func readLegacyMetadata(e element) {
+	m := object(e["customData"])
+	for key, value := range m {
+		if strings.HasPrefix(key, "drawvault") {
+			newKey := "drawchi" + strings.TrimPrefix(key, "drawvault")
+			if _, ok := m[newKey]; !ok {
+				m[newKey] = value
+			}
+		}
+	}
 }
 func validate(scene []byte) error { _, _, err := parseScene(scene); return err }
 func colorName(s string) string {
@@ -69,7 +84,7 @@ func label(e element) string {
 	return str(e, "text")
 }
 func sceneID(e element) string {
-	if id := str(object(e["customData"]), "drawvaultId"); id != "" {
+	if id := str(object(e["customData"]), "drawchiId"); id != "" {
 		return id
 	}
 	return str(e, "id")
@@ -119,7 +134,7 @@ func summarize(scene []byte) (Summary, error) {
 		}
 		typ := str(e, "type")
 		m := object(e["customData"])
-		if str(m, "drawvaultGroupContainer") != "" {
+		if str(m, "drawchiGroupContainer") != "" {
 			continue
 		}
 		shape := typ
@@ -131,7 +146,7 @@ func summarize(scene []byte) (Summary, error) {
 		case "embeddable", "iframe":
 			shape = "other"
 		case "text":
-			v, _ := m["drawvaultNode"].(bool)
+			v, _ := m["drawchiNode"].(bool)
 			if !v {
 				isNode = false
 			}
@@ -148,7 +163,7 @@ func summarize(scene []byte) (Summary, error) {
 			l = label(e)
 			shape = "text"
 		}
-		s.Nodes = append(s.Nodes, SummaryNode{ID: id, Label: l, Shape: shape, Color: colorName(str(e, "backgroundColor")), Group: str(m, "drawvaultGroup")})
+		s.Nodes = append(s.Nodes, SummaryNode{ID: id, Label: l, Shape: shape, Color: colorName(str(e, "backgroundColor")), Group: str(m, "drawchiGroup")})
 	}
 	for _, e := range es {
 		if deleted(e) {
@@ -171,11 +186,11 @@ func summarize(scene []byte) (Summary, error) {
 		if typ == "arrow" {
 			s.Edges = append(s.Edges, SummaryEdge{From: nodeIDs[str(object(e["startBinding"]), "elementId")], To: nodeIDs[str(object(e["endBinding"]), "elementId")], Label: textFor[str(e, "id")]})
 		} else if typ == "text" {
-			if v, _ := m["drawvaultTitle"].(bool); v {
+			if v, _ := m["drawchiTitle"].(bool); v {
 				s.Title = label(e)
 				continue
 			}
-			if str(m, "drawvaultGroupLabel") != "" {
+			if str(m, "drawchiGroupLabel") != "" {
 				continue
 			}
 			if _, ok := nodeIDs[str(e, "id")]; ok {

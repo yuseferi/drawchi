@@ -1,9 +1,9 @@
 # Bridge API reference
 
-The Go engine registers `window.drawvault` once the Wasm module starts. The contract is
-[`web/src/types/drawvault.d.ts`](../web/src/types/drawvault.d.ts). If this page and that
-file disagree, the file wins. `window.goexcali` is a deprecated alias and will be removed
-in the next release.
+The Go engine registers `window.drawchi` once the Wasm module starts. The contract is
+[`web/src/types/drawchi.d.ts`](../web/src/types/drawchi.d.ts). If this page and that
+file disagree, the file wins. `window.drawvault` is a deprecated alias retained for one
+release; the older `window.goexcali` alias has been removed.
 
 Every method returns a `Promise<Result<T>>`. It resolves even for domain errors and never
 rejects:
@@ -130,7 +130,7 @@ or that touch encrypted files return `code: "locked"`. `setLocation` accepts
 ## Example
 
 ```js
-const api = window.drawvault;
+const api = window.drawchi;
 const acct = (await api.connectGithub(token)).data;
 const s = (await api.createSession("System overview")).data;
 await api.setLocation(s.id, JSON.stringify({ provider: "github", accountId: acct.id, owner: "acme", repo: "design", branch: "", path: "diagrams/" }));
@@ -141,7 +141,7 @@ console.log(r.data?.commitUrl);
 
 ## Adding a method
 
-1. Add it to `DrawvaultAPI` in `web/src/types/drawvault.d.ts`.
+1. Add it to `DrawchiAPI` in `web/src/types/drawchi.d.ts`.
 2. Implement the logic in `internal/` with host tests. Storage backends implement
    `provider.Provider` in [`internal/provider`](../internal/provider/provider.go).
 3. Register the method in `cmd/wasm/main.go`.

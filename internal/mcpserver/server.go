@@ -13,8 +13,8 @@ import (
 	"unicode"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/yuseferi/drawvault/internal/diagram"
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/diagram"
+	"github.com/yuseferi/drawchi/internal/provider"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -136,7 +136,7 @@ func register[I, O any](s *mcp.Server, name, description string, annotations *mc
 
 // New constructs an MCP server. Pass DefaultEngine() in production or inject a fake in tests.
 func New(b Backend, d DiagramEngine, readOnly bool, version string) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "drawvault", Version: version}, nil)
+	s := mcp.NewServer(&mcp.Implementation{Name: "drawchi", Version: version}, nil)
 	svc := &service{b, d}
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), IdempotentHint: true}
 	write := &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: boolPtr(true), IdempotentHint: false}
@@ -160,7 +160,7 @@ func New(b Backend, d DiagramEngine, readOnly bool, version string) *mcp.Server 
 		register(s, "restore_diagram", "Replace the current drawing with a historical revision as a new, conflict-checked version. Use diagram_history to find revisions; this does not rewrite git history.", write, svc.restore)
 	}
 	const mime = "application/vnd.excalidraw+json"
-	s.AddResourceTemplate(&mcp.ResourceTemplate{Name: "diagram", URITemplate: "drawvault://diagram/{+path}", MIMEType: mime, Description: "Raw Excalidraw diagram"}, func(ctx context.Context, r *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+	s.AddResourceTemplate(&mcp.ResourceTemplate{Name: "diagram", URITemplate: "drawchi://diagram/{+path}", MIMEType: mime, Description: "Raw Excalidraw diagram"}, func(ctx context.Context, r *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		return svc.resource(ctx, r.Params.URI)
 	})
 	s.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
@@ -172,7 +172,7 @@ func New(b Backend, d DiagramEngine, readOnly bool, version string) *mcp.Server 
 				}
 				out := &mcp.ListResourcesResult{Resources: []*mcp.Resource{}}
 				for _, row := range rows {
-					u := url.URL{Scheme: "drawvault", Host: "diagram", Path: "/" + row.Path}
+					u := url.URL{Scheme: "drawchi", Host: "diagram", Path: "/" + row.Path}
 					out.Resources = append(out.Resources, &mcp.Resource{Name: row.Name, URI: u.String(), MIMEType: mime, Size: row.Size})
 				}
 				return out, nil
@@ -194,7 +194,7 @@ func New(b Backend, d DiagramEngine, readOnly bool, version string) *mcp.Server 
 func boolPtr(v bool) *bool { return &v }
 func (s *service) resource(ctx context.Context, uri string) (*mcp.ReadResourceResult, error) {
 	u, err := url.Parse(uri)
-	if err != nil || u.Scheme != "drawvault" || u.Host != "diagram" || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.Scheme != "drawchi" || u.Host != "diagram" || u.RawQuery != "" || u.Fragment != "" {
 		return nil, mcp.ResourceNotFoundError(uri)
 	}
 	f, err := s.b.Read(ctx, strings.TrimPrefix(u.Path, "/"))
@@ -282,17 +282,17 @@ func missing(err error) bool {
 }
 func (s *service) result(p string, f File) (writeOutput, error) {
 	sum, err := s.d.Summarize(f.Data)
-	const appURL = "https://yuseferi.github.io/drawvault/"
+	const appURL = "https://yuseferi.github.io/drawchi/"
 	out := writeOutput{Path: p, Summary: sum, WebURL: f.URL, AppURL: appURL}
 	switch b := s.b.(type) {
 	case *GitHubBackend:
-		out.Note = "In drawvault, open the Library in the sidebar to import it."
+		out.Note = "In drawchi, open the Library in the sidebar to import it."
 		out.Message = fmt.Sprintf("Committed %s to %s/%s@%s: %s. %s", path.Join(b.loc.Path, p), b.loc.Owner, b.loc.Repo, b.loc.Branch, f.URL, out.Note)
 	case *LocalBackend:
-		out.Note = "Open it in drawvault (" + appURL + ") with ☰ → Open, or in any Excalidraw editor."
+		out.Note = "Open it in drawchi (" + appURL + ") with ☰ → Open, or in any Excalidraw editor."
 		out.Message = fmt.Sprintf("Saved %s (%s, %s). %s", filepath.Join(b.root.Name(), filepath.FromSlash(p)), counted(len(sum.Nodes), "node"), counted(len(sum.Edges), "arrow"), out.Note)
 	default:
-		out.Note = "Open it in drawvault (" + appURL + "), or in any Excalidraw editor."
+		out.Note = "Open it in drawchi (" + appURL + "), or in any Excalidraw editor."
 		out.Message = fmt.Sprintf("Saved %s (%s, %s). %s", p, counted(len(sum.Nodes), "node"), counted(len(sum.Edges), "arrow"), out.Note)
 	}
 	return out, err

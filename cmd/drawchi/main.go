@@ -4,8 +4,8 @@ import (
 	"context"
 	"os"
 
-	"github.com/yuseferi/drawvault/internal/cli"
-	"github.com/yuseferi/drawvault/internal/mcpserver"
+	"github.com/yuseferi/drawchi/internal/cli"
+	"github.com/yuseferi/drawchi/internal/mcpserver"
 )
 
 var version = "dev"

@@ -1,6 +1,6 @@
 # Architecture
 
-drawvault is a static web app made of two parts that talk over a narrow Promise-based bridge:
+drawchi is a static web app made of two parts that talk over a narrow Promise-based bridge:
 
 - a **React + Vite + TypeScript** frontend that only renders, and
 - a **Go engine compiled to WebAssembly**, which owns all state, persistence, validation,
@@ -14,8 +14,8 @@ it, calls to `api.github.com`.
 ## Repository layout
 
 ```text
-drawvault/
-├── cmd/wasm/main.go             # Wasm entrypoint: registers window.drawvault
+drawchi/
+├── cmd/wasm/main.go             # Wasm entrypoint: registers window.drawchi
 ├── internal/
 │   ├── workspace/               # orchestration: sessions × locations × accounts, sync, conflicts, migration, settings
 │   ├── session/                 # session CRUD, validation, tags, locations, sync status
@@ -26,11 +26,11 @@ drawvault/
 │   ├── github/                  # provider: Contents/Blobs API; repo/branch/folder pickers; connection checks
 │   └── gdrive/                  # provider: Drive v3 REST (drive.file scope)
 ├── web/
-│   ├── public/                  # drawvault.wasm + wasm_exec.js are generated here
+│   ├── public/                  # drawchi.wasm + wasm_exec.js are generated here
 │   └── src/
 │       ├── App.tsx              # workspace state machine, debounced saves, actions
 │       ├── hooks/useGoWasm.ts   # loads wasm_exec.js and the engine, waits for the bridge
-│       ├── types/drawvault.d.ts  # the bridge contract
+│       ├── types/drawchi.d.ts  # the bridge contract
 │       ├── google.ts            # lazy-loads Google Identity Services + Picker
 │       └── components/          # Sidebar, TopBar, StorageWizard, StorageSettings, Combobox
 ├── scripts/next-version.sh      # Conventional Commits → next semver
@@ -41,19 +41,19 @@ drawvault/
 ## Startup
 
 1. `useGoWasm` injects `wasm_exec.js` (Go's JS runtime shim), resolved against Vite's
-   `BASE_URL` so the app works under a sub-path like `/drawvault/`.
-2. It fetches `drawvault.wasm` with `WebAssembly.instantiateStreaming`, falling back to
+   `BASE_URL` so the app works under a sub-path like `/drawchi/`.
+2. It fetches `drawchi.wasm` with `WebAssembly.instantiateStreaming`, falling back to
    `instantiate` on an `ArrayBuffer` if the server sends the wrong MIME type.
 3. `go.run(instance)` starts `main()`, which builds the API object, assigns it to
-   `window.drawvault`, and blocks forever with `select {}` so the callbacks stay alive.
-4. The hook polls until `window.drawvault` exists, then the app calls `listSessions()` and
+   `window.drawchi`, and blocks forever with `select {}` so the callbacks stay alive.
+4. The hook polls until `window.drawchi` exists, then the app calls `listSessions()` and
    opens the last active session (remembered in `localStorage` as `goexcali_active_session`).
 
 If any step fails, the app shows an error screen with the hint to run `make wasm`.
 
 ## The bridge
 
-Every method on `window.drawvault` returns a `Promise` that always **resolves** with:
+Every method on `window.drawchi` returns a `Promise` that always **resolves** with:
 
 ```ts
 { ok: boolean; data: T | null; error: string }
@@ -129,7 +129,7 @@ revision seen: the blob sha on GitHub, or the file `version` on Drive.
 `internal/github` and `internal/gdrive` implement it. `Write` is a compare-and-swap:
 
 - **GitHub** sends `sha = baseRev` in the Contents API `PUT`. A 409 or 422 means the file
-  moved, so drawvault re-reads it and returns a `ConflictError`. A first write (empty
+  moved, so drawchi re-reads it and returns a `ConflictError`. A first write (empty
   `baseRev`) checks that the path doesn't exist yet.
 - **Drive** reads the file's `version` and compares it with `baseRev` before the media
   `PATCH`. A first write checks for a file with the same name in the folder.
@@ -170,7 +170,7 @@ Both clients take an injectable base URL and `*http.Client`, so the tests run ag
 
 ## Design decisions
 
-- **Go owns state, React renders.** This keeps the engine reusable: a future `drawvault`
+- **Go owns state, React renders.** This keeps the engine reusable: a future `drawchi`
   CLI can import `internal/workspace` and the providers with a filesystem-backed `KV`.
 - **Results, not rejections.** One envelope type makes error handling uniform and keeps
   Go `error` values out of JavaScript exception semantics.

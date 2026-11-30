@@ -69,7 +69,7 @@ func TestConnectionReports(t *testing.T) {
 						t.Error(r.Method)
 					}
 					var body map[string]string
-					if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["content"] != "drawvault connection check" || body["encoding"] != "utf-8" {
+					if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["content"] != "drawchi connection check" || body["encoding"] != "utf-8" {
 						t.Errorf("blob %#v %v", body, err)
 					}
 					if tt.failure == "write" {

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 type Client struct {
@@ -118,7 +118,7 @@ func (c *Client) requestWithHeaders(ctx context.Context, cfg config, method, end
 		// back a stale sha and turn every write into a false conflict. Per the Fetch spec,
 		// a conditional header switches the request to cache mode "no-store" (Cache-Control
 		// itself isn't allowed by GitHub's CORS policy). The value never matches an ETag.
-		req.Header.Set("If-None-Match", `"drawvault-bypass-cache"`)
+		req.Header.Set("If-None-Match", `"drawchi-bypass-cache"`)
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")

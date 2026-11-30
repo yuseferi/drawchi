@@ -122,19 +122,19 @@ func nodeElements(n Node, x, y float64) []element {
 	if shape == "text" {
 		e := textElement(id, n.Label, x, y, w, h, 20, nil)
 		e["backgroundColor"] = palette[n.Color]
-		metadata(e)["drawvaultId"] = n.ID
-		metadata(e)["drawvaultNode"] = true
+		metadata(e)["drawchiId"] = n.ID
+		metadata(e)["drawchiNode"] = true
 		if n.Group != "" {
-			metadata(e)["drawvaultGroup"] = n.Group
+			metadata(e)["drawchiGroup"] = n.Group
 		}
 		return []element{e}
 	}
 	e := base(shape, id, x, y, w, h)
 	e["backgroundColor"] = palette[n.Color]
 	e["roundness"] = map[string]any{"type": 3}
-	metadata(e)["drawvaultId"] = n.ID
+	metadata(e)["drawchiId"] = n.ID
 	if n.Group != "" {
-		metadata(e)["drawvaultGroup"] = n.Group
+		metadata(e)["drawchiGroup"] = n.Group
 	}
 	tid := eid("text", n.ID)
 	t := textElement(tid, n.Label, x+10, y+(h-float64(len(strings.Split(wrap(n.Label), "\n")))*25)/2, w-20, float64(len(strings.Split(wrap(n.Label), "\n")))*25, 20, id)
@@ -191,7 +191,7 @@ func arrowElements(edge Edge, id string, a, b element) []element {
 	if edge.Style != "" {
 		e["strokeStyle"] = edge.Style
 	}
-	metadata(e)["drawvaultEdge"] = edge.From + "->" + edge.To
+	metadata(e)["drawchiEdge"] = edge.From + "->" + edge.To
 	bound(a, id, "arrow")
 	bound(b, id, "arrow")
 	if edge.Label == "" {
@@ -498,12 +498,12 @@ func build(spec Spec) ([]byte, error) {
 		e := base("rectangle", eid("group", g.ID), gb.x, gb.y, gb.w, gb.h)
 		e["backgroundColor"] = "#f8f9fa"
 		e["strokeStyle"] = "dashed"
-		metadata(e)["drawvaultGroupContainer"] = g.ID
+		metadata(e)["drawchiGroupContainer"] = g.ID
 		es = append(es, e)
 		t := textElement(eid("group-label", g.ID), g.Label, gb.x+20, gb.y+20, labelWidth, labelHeight, 16, nil)
 		t["text"] = strings.ReplaceAll(g.Label, "\n", " ")
 		t["textAlign"] = "left"
-		metadata(t)["drawvaultGroupLabel"] = g.ID
+		metadata(t)["drawchiGroupLabel"] = g.ID
 		es = append(es, t)
 	}
 	if spec.Title != "" {
@@ -520,7 +520,7 @@ func build(spec Spec) ([]byte, error) {
 		t := textElement(eid("title", "title"), spec.Title, 100, top-80, math.Max(200, float64(utf8.RuneCountInString(spec.Title))*17), 40, 32, nil)
 		t["text"] = spec.Title
 		t["textAlign"] = "left"
-		metadata(t)["drawvaultTitle"] = true
+		metadata(t)["drawchiTitle"] = true
 		es = append(es, t)
 	}
 	for _, n := range spec.Nodes {
@@ -546,5 +546,5 @@ func build(spec Spec) ([]byte, error) {
 	if direction == "" {
 		direction = "LR"
 	}
-	return json.Marshal(map[string]any{"type": "excalidraw", "version": 2, "source": "drawvault", "customData": map[string]any{"drawvaultDirection": direction}, "elements": es, "appState": map[string]any{"viewBackgroundColor": "#ffffff"}, "files": map[string]any{}})
+	return json.Marshal(map[string]any{"type": "excalidraw", "version": 2, "source": "drawchi", "customData": map[string]any{"drawchiDirection": direction}, "elements": es, "appState": map[string]any{"viewBackgroundColor": "#ffffff"}, "files": map[string]any{}})
 }

@@ -8,8 +8,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/yuseferi/drawvault/internal/provider"
-	"github.com/yuseferi/drawvault/internal/session"
+	"github.com/yuseferi/drawchi/internal/provider"
+	"github.com/yuseferi/drawchi/internal/session"
 )
 
 type Revision struct {
@@ -118,6 +118,7 @@ func (w *Workspace) loadRevision(ctx context.Context, s session.Session, revisio
 	if doc == nil {
 		return RevisionContent{}, fmt.Errorf("invalid scene")
 	}
+	delete(doc, "drawchi")
 	delete(doc, "drawvault")
 	delete(doc, "goexcali")
 	scene, err := json.Marshal(doc)
@@ -179,7 +180,7 @@ func (w *Workspace) WritePreview(ctx context.Context, id, format, encoded string
 	if !ok {
 		return nil, invalid("provider does not support previews")
 	}
-	link, err := sibling.WriteSibling(ctx, c, s.Location, "."+format, data, mime, "chore(diagram): preview for "+s.Title+" via drawvault")
+	link, err := sibling.WriteSibling(ctx, c, s.Location, "."+format, data, mime, "chore(diagram): preview for "+s.Title+" via drawchi")
 	w.observe(s.Location, c, err)
 	if err != nil {
 		return nil, err

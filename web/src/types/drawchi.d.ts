@@ -143,7 +143,7 @@ export interface Revision {
 
 export interface RevisionContent {
   revision: Revision;
-  sceneJSON: string; // the .excalidraw document at that revision (drawvault tag metadata stripped)
+  sceneJSON: string; // the .excalidraw document at that revision (drawchi tag metadata stripped)
   tags: string[]; // tags stored in that revision's file metadata
 }
 
@@ -153,7 +153,7 @@ export interface BackupSession {
 }
 
 export interface Backup {
-  format: "drawvault-backup";
+  format: "drawchi-backup";
   version: 1;
   createdAt: string; // RFC3339
   appVersion: string;
@@ -204,7 +204,7 @@ export interface Result<T> {
   code: ErrorCode; // "" when ok
 }
 
-export interface DrawvaultAPI {
+export interface DrawchiAPI {
   version(): Promise<Result<string>>;
 
   // ── Sessions (unchanged semantics) ──────────────────────────────────────────
@@ -248,7 +248,7 @@ export interface DrawvaultAPI {
   // still links it; the first push will then report a conflict instead of overwriting.
   setLocation(sessionId: string, locationJSON: string): Promise<Result<SessionMeta>>;
   // push: write local scene; if remote rev != location.rev (and the file exists) -> conflict, nothing written.
-  // pull: replace local scene with remote; tags from file metadata (drawvault.tags / legacy goexcali.tags).
+  // pull: replace local scene with remote; tags from drawchi, then legacy drawvault or goexcali metadata.
   // browser location: push/pull are no-ops returning the meta.
   syncSession(sessionId: string, mode: "push" | "pull"): Promise<Result<SyncResult>>;
   //  keepMine:   overwrite remote with local (using the current remote rev)
@@ -281,7 +281,7 @@ export interface DrawvaultAPI {
   // Write a rendered preview next to the session's remote file: same folder, same base name,
   // extension ".svg" or ".png" (e.g. diagrams/roadmap.svg). Overwrites any existing preview
   // (previews are derived data; no conflict check). github: one commit
-  // "chore(diagram): preview for <title> via drawvault"; gdrive: create/update sibling file by name.
+  // "chore(diagram): preview for <title> via drawchi"; gdrive: create/update sibling file by name.
   // dataBase64 is the raw file bytes, base64-encoded. Browser sessions -> invalid_input.
   writePreview(sessionId: string, format: "svg" | "png", dataBase64: string): Promise<Result<{ webUrl: string }>>;
 
@@ -354,9 +354,9 @@ export interface DrawvaultAPI {
 
 declare global {
   interface Window {
-    drawvault?: DrawvaultAPI;
-    /** Deprecated alias for one release; use drawvault. */
-    goexcali?: DrawvaultAPI;
+    drawchi?: DrawchiAPI;
+    /** Deprecated alias for one release; use drawchi. */
+    drawvault?: DrawchiAPI;
     Go: new () => {
       importObject: WebAssembly.Imports;
       run(instance: WebAssembly.Instance): Promise<void>;

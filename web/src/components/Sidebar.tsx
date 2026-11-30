@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowDownToLine, ChevronLeft, FilePenLine, LockKeyhole, MoreHorizontal, Pencil, Plus, RefreshCw, Tag, Trash2 } from 'lucide-react';
-import type { DrawvaultAPI, Location, RemoteEntry, SessionMeta } from '../types/drawvault';
+import type { DrawchiAPI, Location, RemoteEntry, SessionMeta } from '../types/drawchi';
 import { StatusBadge } from './TopBar';
 import BrandGlyph from './BrandGlyph';
 
@@ -17,7 +17,7 @@ function timeAgo(value: string) {
 
 export interface LibraryGroup { key: string; location: Location; label: string; entries: RemoteEntry[]; status: 'loading' | 'ready' | 'auth' | 'locked' | 'missing' | 'error'; error?: string }
 export default function Sidebar({ api, thumbnails, backupReminder, onBackup, sessions, tags, filter, onFilter, onEditTags, activeId, groups, collapsed, busy, onToggle, onNew, onSelect, onRename, onDelete, onImport, onImportDrive, onRefresh, onReconnect, onRetryGroup, onPrepareGoogle, onSettings, backgroundError }: {
-  api: DrawvaultAPI; thumbnails: Record<string, string>; backupReminder: boolean; onBackup: () => void;
+  api: DrawchiAPI; thumbnails: Record<string, string>; backupReminder: boolean; onBackup: () => void;
   sessions: SessionMeta[]; activeId?: string; groups: LibraryGroup[]; collapsed: boolean; busy: boolean;
   tags: { tag: string; count: number }[]; filter: string[]; onFilter: (tags: string[]) => void; onEditTags: (id: string) => void;
   onToggle: () => void; onNew: () => void; onSelect: (id: string) => void; onRename: (id: string, title: string) => void; onDelete: (id: string) => void;
@@ -33,7 +33,7 @@ export default function Sidebar({ api, thumbnails, backupReminder, onBackup, ses
   const commitRename = () => { if (editing && draft.trim()) onRename(editing, draft.trim()); setEditing(null); };
   if (collapsed) return null;
   return <aside className="sidebar">
-    <div className="brand-row"><div className="brand"><span className="brand-mark"><BrandGlyph size={36}/></span><div><strong>drawvault<span className="brand-dot">.</span></strong><small>EVERY DIAGRAM, VERSIONED</small></div></div><button className="icon-button collapse-button" onClick={onToggle} aria-label="Collapse sidebar"><ChevronLeft size={18}/></button></div>
+    <div className="brand-row"><div className="brand"><span className="brand-mark"><BrandGlyph size={36}/></span><div><strong>drawchi<span className="brand-dot">.</span></strong><small>EVERY DIAGRAM, VERSIONED</small></div></div><button className="icon-button collapse-button" onClick={onToggle} aria-label="Collapse sidebar"><ChevronLeft size={18}/></button></div>
       <div className="sidebar-content">
       {backgroundError && <div className="sidebar-background-error" role="status">{backgroundError}</div>}
       <button className="new-button" onClick={onNew} disabled={busy}><Plus size={17}/><span>New session</span><span className="new-shortcut">+</span></button>

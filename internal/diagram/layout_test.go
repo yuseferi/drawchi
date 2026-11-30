@@ -28,11 +28,11 @@ func assertGeometry(t *testing.T, scene []byte, labels bool) {
 			continue
 		}
 		m := object(e["customData"])
-		if str(m, "drawvaultGroupContainer") != "" {
+		if str(m, "drawchiGroupContainer") != "" {
 			groups = append(groups, e)
 			continue
 		}
-		if str(m, "drawvaultId") != "" {
+		if str(m, "drawchiId") != "" {
 			nodes = append(nodes, e)
 			continue
 		}
@@ -65,12 +65,12 @@ func assertGeometry(t *testing.T, scene []byte, labels bool) {
 	}
 	for _, e := range es {
 		m := object(e["customData"])
-		gid := str(m, "drawvaultGroup")
+		gid := str(m, "drawchiGroup")
 		if gid == "" {
 			continue
 		}
 		for _, g := range groups {
-			if str(object(g["customData"]), "drawvaultGroupContainer") != gid {
+			if str(object(g["customData"]), "drawchiGroupContainer") != gid {
 				continue
 			}
 			r, b := bounds(e), bounds(g)
@@ -80,12 +80,12 @@ func assertGeometry(t *testing.T, scene []byte, labels bool) {
 		}
 	}
 	for _, label := range es {
-		gid := str(object(label["customData"]), "drawvaultGroupLabel")
+		gid := str(object(label["customData"]), "drawchiGroupLabel")
 		if gid == "" {
 			continue
 		}
 		for _, g := range groups {
-			if str(object(g["customData"]), "drawvaultGroupContainer") != gid {
+			if str(object(g["customData"]), "drawchiGroupContainer") != gid {
 				continue
 			}
 			box, outer := bounds(label), bounds(g)
@@ -93,14 +93,14 @@ func assertGeometry(t *testing.T, scene []byte, labels bool) {
 				t.Errorf("group label outside %s", gid)
 			}
 			for _, node := range nodes {
-				if str(object(node["customData"]), "drawvaultGroup") == gid && box.bottom()+20 > bounds(node).y {
+				if str(object(node["customData"]), "drawchiGroup") == gid && box.bottom()+20 > bounds(node).y {
 					t.Errorf("group label too close to node %s", sceneID(node))
 				}
 			}
 		}
 	}
 	for _, e := range es {
-		if yes, _ := object(e["customData"])["drawvaultTitle"].(bool); !yes {
+		if yes, _ := object(e["customData"])["drawchiTitle"].(bool); !yes {
 			continue
 		}
 		titleBottom := bounds(e).bottom()
@@ -160,12 +160,12 @@ func TestGroupExtension(t *testing.T) {
 	_, after, _ := parseScene(out)
 	var a, b element
 	for _, e := range before {
-		if str(object(e["customData"]), "drawvaultGroupContainer") == "g" {
+		if str(object(e["customData"]), "drawchiGroupContainer") == "g" {
 			a = e
 		}
 	}
 	for _, e := range after {
-		if str(object(e["customData"]), "drawvaultGroupContainer") == "g" {
+		if str(object(e["customData"]), "drawchiGroupContainer") == "g" {
 			b = e
 		}
 	}
@@ -196,7 +196,7 @@ func TestLabelRoutingAroundIntermediateNode(t *testing.T) {
 	assertGeometry(t, scene, true)
 	_, es, _ := parseScene(scene)
 	for _, e := range es {
-		if str(e, "type") == "arrow" && str(object(e["customData"]), "drawvaultEdge") == "a->c" {
+		if str(e, "type") == "arrow" && str(object(e["customData"]), "drawchiEdge") == "a->c" {
 			points, _ := e["points"].([]any)
 			if len(points) != 3 {
 				t.Fatalf("label did not route around intermediate node: %v", e)
@@ -241,10 +241,10 @@ func TestAddedEdgeStraightAndBound(t *testing.T) {
 		var arrow, label element
 		nodes := map[string]element{}
 		for _, e := range es {
-			if str(object(e["customData"]), "drawvaultId") != "" {
+			if str(object(e["customData"]), "drawchiId") != "" {
 				nodes[str(e, "id")] = e
 			}
-			if str(object(e["customData"]), "drawvaultEdge") == "api->cache" {
+			if str(object(e["customData"]), "drawchiEdge") == "api->cache" {
 				arrow = e
 			}
 			if str(e, "originalText") == "cache reads" {

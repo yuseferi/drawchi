@@ -1,23 +1,23 @@
 # GitHub sync
 
-drawvault can save each drawing as an ordinary `.excalidraw` file in a GitHub repository,
+drawchi can save each drawing as an ordinary `.excalidraw` file in a GitHub repository,
 using the [REST Contents API](https://docs.github.com/en/rest/repos/contents) straight from
 your browser. Every save is a normal commit, so you get history, diffs, and pull-request
-review for free. Nothing goes through a drawvault server, because there isn't one.
+review for free. Nothing goes through a drawchi server, because there isn't one.
 
 ## Connect GitHub (once)
 
 Click **Save to…** and choose **GitHub**. If no GitHub account is connected yet, the wizard
 walks you through three steps:
 
-1. **Create a token for drawvault.** This opens GitHub's fine-grained token page with the
+1. **Create a token for drawchi.** This opens GitHub's fine-grained token page with the
    name, description, **Contents: Read and write**, and a 90-day expiry already filled in.
    You choose one thing yourself: under **Repository access**, select the repository (or
    repositories) for your drawings. GitHub doesn't allow links to preselect repositories.
 2. **Need a new repo?** This optional link opens github.com/new with a private
    `my-drawings` repo suggested. Create the repo *before* the token, or add it to the
    token afterwards, because tokens don't automatically include repos created later.
-3. **Paste the token.** drawvault checks it immediately and shows your GitHub account.
+3. **Paste the token.** drawchi checks it immediately and shows your GitHub account.
 
 A static site can't do a full "Sign in with GitHub": GitHub's OAuth requires a server-side
 secret, and its device flow can't be called from a browser. A pasted fine-grained token is
@@ -33,29 +33,29 @@ The next steps are pickers, with nothing to type:
 | Branch | From the repo's branches | The default branch is preselected. The step is skipped when there's only one branch |
 | Folder | From existing folders, with drawing counts | The folder with the most drawings is preselected. A new folder is created on first save |
 | File name | Suggested from the title, for example `system-overview.excalidraw` | Editable |
-| Review | Check the details, then **Save here** | drawvault runs the token, repo, branch, and write checks first and suggests fixes |
+| Review | Check the details, then **Save here** | drawchi runs the token, repo, branch, and write checks first and suggests fixes |
 
-The write check uploads a tiny unreferenced blob (`drawvault connection check`). No commit or
+The write check uploads a tiny unreferenced blob (`drawchi connection check`). No commit or
 branch points to it, so it never appears in the repo, and GitHub eventually removes it.
 
 ## Day to day
 
 - **Sync** commits the current version to the same path with the message
-  `chore(diagram): update <title> via drawvault`.
+  `chore(diagram): update <title> via drawchi`.
 - **Pull latest** replaces the local copy with the version on the branch.
 - **Library → <repo folder>** in the sidebar lists the `.excalidraw` files in that folder.
   Click one to open it as a session, already linked to its file.
 - The **location chip** in the header lets you **Change location…**, **Open on GitHub**, or
   **Move to this browser**.
-- Tags travel with the file, in a top-level `drawvault` object (`{"tags": […]}`) that
-  Excalidraw ignores. Older diagrams that use `goexcali.tags` are still read correctly.
+- Tags travel with the file, in a top-level `drawchi` object (`{"tags": […]}`) that
+  Excalidraw ignores. Older diagrams that use `drawvault.tags` or `goexcali.tags` are still read correctly.
 
 ## Sync states
 
 | Badge | Meaning |
 |---|---|
 | **Local only** | Not written to its location yet |
-| **Synced** | The local copy matches the last version drawvault wrote or read |
+| **Synced** | The local copy matches the last version drawchi wrote or read |
 | **Modified** | Edited locally since then |
 | **Conflict** | Someone changed the remote file since your last sync. Nothing was overwritten |
 
@@ -63,7 +63,7 @@ branch points to it, so it never appears in the repo, and GitHub eventually remo
 
 Every save sends the sha of the version you last synced. If the file on GitHub has changed
 since then, for example because a teammate pushed or you edited on another computer,
-drawvault writes nothing and asks what to do:
+drawchi writes nothing and asks what to do:
 
 | Choice | Result |
 |---|---|
@@ -71,13 +71,13 @@ drawvault writes nothing and asks what to do:
 | **Use theirs** | Your local copy is replaced by the remote version |
 | **Keep both** | Your version is saved as a new session, "<title> (my copy)", in this browser, and this session takes the remote version |
 
-The same check applies the first time you save to a path that already exists. drawvault
+The same check applies the first time you save to a path that already exists. drawchi
 never silently overwrites a file it didn't write.
 
 Other behavior to know:
 
 - **Use one tab at a time.** Each tab runs its own engine over the same browser storage, so
-  editing the same drawing in two tabs can overwrite changes. drawvault warns when it's open
+  editing the same drawing in two tabs can overwrite changes. drawchi warns when it's open
   in another tab.
 
 - **Renaming a session doesn't move the file.** Use **Change location…** to save it under a

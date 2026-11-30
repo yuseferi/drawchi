@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/yuseferi/drawvault/internal/accounts"
-	"github.com/yuseferi/drawvault/internal/session"
+	"github.com/yuseferi/drawchi/internal/accounts"
+	"github.com/yuseferi/drawchi/internal/session"
 )
 
 type Backup struct {
@@ -20,7 +20,7 @@ type Backup struct {
 }
 
 func (w *Workspace) ExportBackup(includeAccounts bool, version string) (Backup, error) {
-	b := Backup{Format: "drawvault-backup", Version: 1, CreatedAt: time.Now().UTC().Format(time.RFC3339Nano), AppVersion: version}
+	b := Backup{Format: "drawchi-backup", Version: 1, CreatedAt: time.Now().UTC().Format(time.RFC3339Nano), AppVersion: version}
 	var err error
 	b.Settings, err = w.GetSettings()
 	if err != nil {
@@ -50,7 +50,7 @@ func (w *Workspace) ImportBackup(raw, mode string) (session.ImportSummary, error
 		return session.ImportSummary{}, invalid("invalid import mode")
 	}
 	var b Backup
-	if err := json.Unmarshal([]byte(raw), &b); err != nil || b.Format != "drawvault-backup" || b.Version != 1 {
+	if err := json.Unmarshal([]byte(raw), &b); err != nil || (b.Format != "drawchi-backup" && b.Format != "drawvault-backup") || b.Version != 1 {
 		return session.ImportSummary{}, invalid("invalid backup format or version")
 	}
 	if _, err := time.Parse(time.RFC3339Nano, b.CreatedAt); err != nil {

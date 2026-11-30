@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 type RepoOption struct {

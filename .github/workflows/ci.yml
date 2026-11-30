@@ -28,7 +28,7 @@ jobs:
       - run: go test -race ./...
       - run: make fmt-check
       - run: GOOS=js GOARCH=wasm go vet ./...
-      - run: GOOS=js GOARCH=wasm go build -trimpath -o "$RUNNER_TEMP/drawvault.wasm" ./cmd/wasm
+      - run: GOOS=js GOARCH=wasm go build -trimpath -o "$RUNNER_TEMP/drawchi.wasm" ./cmd/wasm
 
   web:
     runs-on: ubuntu-latest

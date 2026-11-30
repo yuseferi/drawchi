@@ -1,4 +1,4 @@
-// Package cli implements the drawvault command line interface.
+// Package cli implements the drawchi command line interface.
 package cli
 
 import (
@@ -18,13 +18,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yuseferi/drawvault/internal/github"
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/github"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
-const usage = `drawvault — sync Excalidraw files with GitHub
+const usage = `drawchi — sync Excalidraw files with GitHub
 
-Usage: drawvault [options] <command> [options] [arguments]
+Usage: drawchi [options] <command> [options] [arguments]
 
 Commands:
   ls                         List remote drawings
@@ -42,13 +42,14 @@ Options:
   --repo owner/repo          GitHub repository (default: git origin)
   --branch name              GitHub branch (default: repository default)
   --dir path                 Remote folder (default: diagrams)
-  --token token              GitHub token (otherwise DRAWVAULT_TOKEN, GITHUB_TOKEN,
-                             GH_TOKEN, or gh auth token; never saved)
+  --token token              GitHub token (otherwise DRAWCHI_TOKEN, DRAWVAULT_TOKEN,
+                             GITHUB_TOKEN, GH_TOKEN, or gh auth token; never saved)
   --json                     Machine-readable ls, status, history, or check
   --force                    Override conflicts for pull or push
 
-State is kept in .drawvault/state.json in the local directory. To work with a
-directory used with pull, run other commands from that directory. Restore changes
+State is kept in .drawchi/state.json in the local directory. Legacy
+.drawvault/state.json is read if .drawchi is absent and saved to .drawchi.
+To work with a directory used with pull, run other commands from that directory. Restore changes
 only the local file; push it to publish the restored version.
 Exit codes: 0 success, 1 error, 2 usage, 3 conflict.
 
@@ -75,7 +76,7 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer, version stri
 // Parse flags on either side of the command or positional arguments.
 func parse(args []string) (options, string, []string, error) {
 	var o options
-	fs := flag.NewFlagSet("drawvault", flag.ContinueOnError)
+	fs := flag.NewFlagSet("drawchi", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&o.repo, "repo", "", "")
 	fs.StringVar(&o.branch, "branch", "", "")
@@ -148,7 +149,7 @@ func (a *app) run(ctx context.Context, args []string) int {
 	o, cmd, rest, err := parse(args)
 	if err != nil {
 		fmt.Fprintln(a.err, err)
-		fmt.Fprintln(a.err, "Run drawvault help for usage.")
+		fmt.Fprintln(a.err, "Run drawchi help for usage.")
 		return 2
 	}
 	if cmd == "help" {
@@ -174,7 +175,7 @@ func (a *app) run(ctx context.Context, args []string) int {
 	}
 	o.token = ResolveToken(ctx, o.token)
 	if o.token == "" {
-		fmt.Fprintln(a.err, "GitHub token required: use --token, DRAWVAULT_TOKEN, GITHUB_TOKEN, GH_TOKEN or gh auth login")
+		fmt.Fprintln(a.err, "GitHub token required: use --token, DRAWCHI_TOKEN, DRAWVAULT_TOKEN, GITHUB_TOKEN, GH_TOKEN or gh auth login")
 		return 1
 	}
 	if err := validRemoteDir(o.dir); err != nil {
@@ -262,7 +263,7 @@ func ResolveToken(ctx context.Context, token string) string {
 	if token != "" {
 		return token
 	}
-	for _, key := range []string{"DRAWVAULT_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"} {
+	for _, key := range []string{"DRAWCHI_TOKEN", "DRAWVAULT_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"} {
 		if token = os.Getenv(key); token != "" {
 			return token
 		}

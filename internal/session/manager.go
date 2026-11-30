@@ -14,14 +14,14 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 const (
 	// legacy prefix kept for data compatibility
 	IndexKey     = "goexcali_sessions_index"
 	ConfigKey    = "goexcali_github_config"
-	DefaultScene = `{"type":"excalidraw","version":2,"source":"drawvault","elements":[],"appState":{},"files":{}}`
+	DefaultScene = `{"type":"excalidraw","version":2,"source":"drawchi","elements":[],"appState":{},"files":{}}`
 )
 
 // KV and BlobStore return an empty string for missing keys.

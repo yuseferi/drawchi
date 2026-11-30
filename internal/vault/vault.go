@@ -12,12 +12,16 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 const Key = "goexcali_vault"
 const Iterations = 600000
+
+// The verifier plaintext and envelope type are persistent format identifiers;
+// changing them would lock existing vaults or break shared encrypted files.
 const checkText = "drawvault vault verifier v1"
+const envelopeType = "drawvault-encrypted"
 
 type KV interface {
 	Get(string) (string, error)
@@ -97,11 +101,11 @@ func seal(key, salt, data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(envelope{Type: "drawvault-encrypted", Version: 1, KDF: kdf{Name: "PBKDF2-SHA256", Iterations: Iterations, Salt: salt}, Cipher: "AES-256-GCM", IV: iv, Data: g.Seal(nil, iv, data, nil)})
+	return json.Marshal(envelope{Type: envelopeType, Version: 1, KDF: kdf{Name: "PBKDF2-SHA256", Iterations: Iterations, Salt: salt}, Cipher: "AES-256-GCM", IV: iv, Data: g.Seal(nil, iv, data, nil)})
 }
 func parse(data []byte) (envelope, error) {
 	var e envelope
-	if json.Unmarshal(data, &e) != nil || e.Type != "drawvault-encrypted" || e.Version != 1 || e.KDF.Name != "PBKDF2-SHA256" || e.KDF.Iterations != Iterations || len(e.KDF.Salt) != 16 || e.Cipher != "AES-256-GCM" || len(e.IV) != 12 || len(e.Data) < 16 {
+	if json.Unmarshal(data, &e) != nil || e.Type != envelopeType || e.Version != 1 || e.KDF.Name != "PBKDF2-SHA256" || e.KDF.Iterations != Iterations || len(e.KDF.Salt) != 16 || e.Cipher != "AES-256-GCM" || len(e.IV) != 12 || len(e.Data) < 16 {
 		return e, fmt.Errorf("invalid encrypted envelope: %w", provider.ErrInvalidInput)
 	}
 	return e, nil

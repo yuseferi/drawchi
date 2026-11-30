@@ -41,11 +41,11 @@ type Group struct {
 
 // Build lays out spec (layered/hierarchical layout following Direction; groups drawn as
 // labelled background rectangles around their members) and returns a complete .excalidraw
-// document (type "excalidraw", version 2, source "drawvault"). Element ids are derived from
+// document (type "excalidraw", version 2, source "drawchi"). Element ids are derived from
 // node/edge ids so rebuilding the same spec is deterministic. Node text is bound to its shape
 // (containerId), arrows are bound to shapes (startBinding/endBinding) so moving a box in
 // Excalidraw keeps arrows attached. Each node element stores its spec id in
-// customData.drawvaultId; each arrow stores customData.drawvaultEdge = "from->to".
+// customData.drawchiId; each arrow stores customData.drawchiEdge = "from->to".
 func Build(spec Spec) ([]byte, error) { return build(spec) }
 
 // Summary is a compact, model-friendly view of any Excalidraw scene (including ones drawn by
@@ -59,7 +59,7 @@ type Summary struct {
 }
 
 type SummaryNode struct {
-	ID    string `json:"id"`    // customData.drawvaultId if present, else the element id
+	ID    string `json:"id"`    // customData.drawchiId if present, else the element id
 	Label string `json:"label"` // bound text, "" if none
 	Shape string `json:"shape"` // rectangle | ellipse | diamond | image | frame | other
 	Color string `json:"color"` // nearest named colour of backgroundColor, or "none"

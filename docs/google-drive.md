@@ -1,13 +1,13 @@
 # Google Drive
 
-drawvault can save each drawing as an `.excalidraw` file in your Google Drive. Everything
-runs in your browser: drawvault has no server, so Google sends your Drive data only to this
+drawchi can save each drawing as an `.excalidraw` file in your Google Drive. Everything
+runs in your browser: drawchi has no server, so Google sends your Drive data only to this
 page.
 
 ## Save a drawing to Drive
 
 1. Click **Save to…** (or the location chip in the header) and choose **Google Drive**.
-2. Click **Continue with Google**, pick your account, and allow access. drawvault asks for
+2. Click **Continue with Google**, pick your account, and allow access. drawchi asks for
    a single permission, **"See, edit, create, and delete only the specific Google Drive files
    you use with this app"** (`drive.file`).
 3. Pick a folder in Google's own folder picker.
@@ -22,22 +22,22 @@ be asked to **Keep mine**, **Use theirs**, or **Keep both**.
 In the sidebar's **Library → Google Drive**, click **Import from Drive…**, pick a
 `.excalidraw` file, and it opens as a session linked to that file.
 
-Because drawvault only has `drive.file` access, it can see only the files it created and
+Because drawchi only has `drive.file` access, it can see only the files it created and
 the files you pick. It cannot browse or read the rest of your Drive.
 
 ## Staying signed in
 
 - Google's access token lives **only in memory**. It is never written to `localStorage`
   or IndexedDB.
-- A token lasts about an hour. When it expires, or after you reload the page, drawvault shows
+- A token lasts about an hour. When it expires, or after you reload the page, drawchi shows
   **Reconnect Google Drive**. One click and your saves continue. Your drawings stay saved in
   the browser in the meantime.
 - To revoke access completely, go to <https://myaccount.google.com/connections>, open
-  drawvault, and choose **Delete all connections**.
+  drawchi, and choose **Delete all connections**.
 
 ## Limits
 
-- **Conflict checks on Drive aren't atomic.** Before saving, drawvault checks that the file's
+- **Conflict checks on Drive aren't atomic.** Before saving, drawchi checks that the file's
   version hasn't changed since you last synced. Drive has no way to make the save itself
   conditional, so if two people save within the same second or two, both saves can go
   through and the later one wins. Drive keeps the earlier version as a revision, so you can

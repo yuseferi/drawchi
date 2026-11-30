@@ -1,11 +1,11 @@
 # Privacy
 
-drawvault has no server, no accounts, no analytics, and no telemetry. This page lists
+drawchi has no server, no accounts, no analytics, and no telemetry. This page lists
 everything it stores and every network request it makes.
 
 ## Stored in your browser
 
-All data is scoped to the origin you load drawvault from, for example
+All data is scoped to the origin you load drawchi from, for example
 `https://yuseferi.github.io`. Another origin, or a local `make dev` server, has separate
 storage. The keys keep the project's original `goexcali_` prefix, so data survived the
 rename.
@@ -31,7 +31,7 @@ Clearing site data for the origin removes all of it.
 With **Encryption** turned on in Storage settings:
 
 - Your passphrase is never stored. A key is derived from it (PBKDF2-SHA256, 600,000
-  iterations) and kept in memory until you lock drawvault or reload the page.
+  iterations) and kept in memory until you lock drawchi or reload the page.
 - Stored GitHub tokens are encrypted at rest (AES-256-GCM).
 - Drawings you mark **Encrypt this drawing** are encrypted in the browser before upload and
   saved as `.excalidraw.enc`. Each file has its own salt. GitHub and Google see only
@@ -55,10 +55,10 @@ and then in plain text, so store that file carefully. Nothing is uploaded anywhe
 
 | To | When | What is sent |
 |---|---|---|
-| The host serving drawvault | Page load | Ordinary requests for static files (HTML, JS, CSS, `drawvault.wasm`, fonts) |
+| The host serving drawchi | Page load | Ordinary requests for static files (HTML, JS, CSS, `drawchi.wasm`, fonts) |
 | `api.github.com` | Connecting, the pickers, the connection check, sync, Library | Your token in the `Authorization` header; scene content on save. The connection check also uploads one tiny unreferenced blob to test write access |
 | `accounts.google.com`, `apis.google.com` | Only after you choose **Google Drive** | Google's sign-in and Picker scripts load from Google, and the sign-in popup is Google's page |
-| `www.googleapis.com` | Drive sync, Library, import | Your Google access token; scene content on save. The `drive.file` scope limits access to files drawvault created or that you picked |
+| `www.googleapis.com` | Drive sync, Library, import | Your Google access token; scene content on save. The `drive.file` scope limits access to files drawchi created or that you picked |
 
 Nothing else. Excalidraw's own collaboration and sharing backends are not used.
 
@@ -66,5 +66,5 @@ Nothing else. Excalidraw's own collaboration and sharing backends are not used.
 
 - **GitHub:** delete the token at <https://github.com/settings/personal-access-tokens>, then
   click **Disconnect** in **Storage settings**.
-- **Google:** go to <https://myaccount.google.com/connections> → drawvault → **Delete all
+- **Google:** go to <https://myaccount.google.com/connections> → drawchi → **Delete all
   connections**, then click **Disconnect** in **Storage settings**.

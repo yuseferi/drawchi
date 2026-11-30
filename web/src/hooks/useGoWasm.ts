@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { DrawvaultAPI } from '../types/drawvault';
+import type { DrawchiAPI } from '../types/drawchi';
 
-declare const __DRAWVAULT_WASM_SIZE__: number;
+declare const __DRAWCHI_WASM_SIZE__: number;
 
-let loading: Promise<DrawvaultAPI> | undefined;
+let loading: Promise<DrawchiAPI> | undefined;
 let downloadProgress = 0;
 const progressListeners = new Set<(progress: number) => void>();
 
@@ -15,7 +15,7 @@ function updateProgress(progress: number) {
 function trackDownload(response: Response): Response {
   // Fetch exposes decoded bytes, so use the built Wasm's uncompressed size.
   // With a stale service worker this may differ; clamp until the stream ends.
-  const length = __DRAWVAULT_WASM_SIZE__ || (response.headers.has('content-encoding') ? 0 : Number(response.headers.get('content-length')));
+  const length = __DRAWCHI_WASM_SIZE__ || (response.headers.has('content-encoding') ? 0 : Number(response.headers.get('content-length')));
   if (!response.body) return response;
   const reader = response.body.getReader();
   let received = 0;
@@ -40,8 +40,8 @@ function trackDownload(response: Response): Response {
   return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
-function loadWasm(): Promise<DrawvaultAPI> {
-  if (window.drawvault) { updateProgress(1); return Promise.resolve(window.drawvault); }
+function loadWasm(): Promise<DrawchiAPI> {
+  if (window.drawchi) { updateProgress(1); return Promise.resolve(window.drawchi); }
   if (loading) return loading;
   loading = (async () => {
     if (!window.Go) {
@@ -54,9 +54,9 @@ function loadWasm(): Promise<DrawvaultAPI> {
       });
     }
     const go = new window.Go();
-    const url = `${import.meta.env.BASE_URL}drawvault.wasm`;
+    const url = `${import.meta.env.BASE_URL}drawchi.wasm`;
     const response = await fetch(url, { credentials: 'same-origin' });
-    if (!response.ok) throw new Error(`Could not load drawvault.wasm (${response.status}).`);
+    if (!response.ok) throw new Error(`Could not load drawchi.wasm (${response.status}).`);
     const trackedResponse = trackDownload(response);
     let instance: WebAssembly.Instance;
     if (typeof WebAssembly.instantiateStreaming === 'function' && /^application\/wasm(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) {
@@ -68,7 +68,7 @@ function loadWasm(): Promise<DrawvaultAPI> {
     let runError: unknown;
     void go.run(instance).catch((error: unknown) => { runError = error; });
     for (let i = 0; i < 200; i++) {
-      if (window.drawvault) return window.drawvault;
+      if (window.drawchi) return window.drawchi;
       if (runError) throw runError;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
@@ -78,7 +78,7 @@ function loadWasm(): Promise<DrawvaultAPI> {
 }
 
 export function useGoWasm() {
-  const [state, setState] = useState<{ api?: DrawvaultAPI; error?: string; progress: number }>({ progress: downloadProgress });
+  const [state, setState] = useState<{ api?: DrawchiAPI; error?: string; progress: number }>({ progress: downloadProgress });
   useEffect(() => {
     let mounted = true;
     const onProgress = (progress: number) => { if (mounted) setState((state) => ({ ...state, progress })); };

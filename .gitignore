@@ -1,8 +1,8 @@
 /web/node_modules/
 /web/dist/
-/web/public/drawvault.wasm
+/web/public/drawchi.wasm
 /web/public/wasm_exec.js
-/web/drawvault-web_*.tar.gz
+/web/drawchi-web_*.tar.gz
 /dist/
 web/public/fonts/
 node_modules/

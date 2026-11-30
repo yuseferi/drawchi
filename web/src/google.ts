@@ -1,4 +1,4 @@
-import type { Account, DrawvaultAPI } from './types/drawvault';
+import type { Account, DrawchiAPI } from './types/drawchi';
 
 const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 const apiKey = import.meta.env.VITE_GOOGLE_API_KEY as string | undefined;
@@ -16,7 +16,7 @@ async function load() {
   await loading;
 }
 export const prepareGoogle = load;
-export async function connectGoogle(api: DrawvaultAPI, email?: string, silent = false): Promise<Account> {
+export async function connectGoogle(api: DrawchiAPI, email?: string, silent = false): Promise<Account> {
   if (!loaded) throw new Error('Google services are still loading. Please try again.');
   const google = (window as unknown as GoogleWindow).google;
   const response = await new Promise<{ access_token: string; expires_in: number; error?: string }>((resolve, reject) => {

@@ -1,32 +1,32 @@
 <div align="center">
 
-![drawvault: every diagram, versioned](docs/assets/hero.png)
+![drawchi: every diagram, versioned](docs/assets/hero.png)
 
 ### Every diagram, versioned.
 
-**drawvault is a free, open-source Excalidraw workspace that gives every drawing a home:
+**drawchi is a free, open-source Excalidraw workspace that gives every drawing a home:
 your browser, your GitHub repo, or your Google Drive.**<br>
 No account. No server. Your drawings go only where you send them.
 
-[![CI](https://github.com/yuseferi/drawvault/actions/workflows/ci.yml/badge.svg)](https://github.com/yuseferi/drawvault/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/yuseferi/drawvault?color=6965db)](https://github.com/yuseferi/drawvault/releases)
+[![CI](https://github.com/yuseferi/drawchi/actions/workflows/ci.yml/badge.svg)](https://github.com/yuseferi/drawchi/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/yuseferi/drawchi?color=6965db)](https://github.com/yuseferi/drawchi/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6965db)](LICENSE)
 [![Works offline](https://img.shields.io/badge/works-offline-6965db)](#works-wherever-you-are)
 
-<a href="https://yuseferi.github.io/drawvault/"><b>Open drawvault →</b></a>
+<a href="https://yuseferi.github.io/drawchi/"><b>Open drawchi →</b></a>
 &nbsp;·&nbsp; [Features](#what-you-get) &nbsp;·&nbsp; [How it compares](#how-it-compares) &nbsp;·&nbsp; [FAQ](#faq) &nbsp;·&nbsp; [Docs](#documentation)
 
 </div>
 
 ---
 
-![The drawvault workspace: sessions with tags in the sidebar, the Excalidraw canvas, and sync status in the header](docs/assets/screenshot-workspace.png)
+![The drawchi workspace: sessions with tags in the sidebar, the Excalidraw canvas, and sync status in the header](docs/assets/screenshot-workspace.png)
 
 Excalidraw is the fastest way to think on a canvas. But the browser tab holds one scene at a
 time, and the diagrams you export end up in a Downloads folder, far from the code and documents
 they explain.
 
-drawvault keeps all your drawings in one place and saves each one where your work already
+drawchi keeps all your drawings in one place and saves each one where your work already
 lives. Architecture diagrams can sit next to the code in your repo, and workshop sketches in
 the team's Drive folder. Quick ideas can stay right in your browser.
 
@@ -55,23 +55,23 @@ and folder from lists.
 
 ### Never lose a version
 
-- **Conflict-safe sync.** drawvault never overwrites a newer version from a teammate or
+- **Conflict-safe sync.** drawchi never overwrites a newer version from a teammate or
   another device. You choose **Keep mine**, **Use theirs**, or **Keep both**.
 - **Version history.** Browse every saved version, from GitHub commits or Drive revisions,
   and restore any one.
 - **Auto-sync**, if you want it: saves happen on their own a few seconds after you stop
   drawing.
-- **Preview images.** drawvault can save an `.svg` or `.png` next to each drawing, so diagrams
+- **Preview images.** drawchi can save an `.svg` or `.png` next to each drawing, so diagrams
   render right inside your README.
 
 ### Works wherever you are
 
 - **Offline.** The whole app runs from your device. Draw on a plane, and it syncs when you
   land.
-- **Installable.** Add drawvault to your dock or home screen like a native app.
+- **Installable.** Add drawchi to your dock or home screen like a native app.
 - **Export** to PNG or SVG, or copy a drawing to the clipboard.
 - **Back up everything** to a single `.zip` (with one `.excalidraw` file per drawing) and
-  restore it on any device. drawvault also asks your browser not to clear its storage
+  restore it on any device. drawchi also asks your browser not to clear its storage
   automatically.
 
 ### Lock it down
@@ -85,13 +85,13 @@ and folder from lists.
 
 - **MCP server built in.** Connect Claude, Codex, OpenCode, Pi, or any MCP client, then ask
   it to *"draw this repo's architecture"* or *"add a cache between the API and the
-  database"*. Agents describe boxes and arrows, and drawvault lays them out as a real,
+  database"*. Agents describe boxes and arrows, and drawchi lays them out as a real,
   editable Excalidraw diagram. They can also read, search, and edit your existing diagrams.
   [Connect your agent →](docs/mcp.md)
 
 ### Also from the terminal
 
-- **`drawvault` CLI.** Pull, push, check status, and browse history of a repo's diagrams
+- **`drawchi` CLI.** Pull, push, check status, and browse history of a repo's diagrams
   from the command line, with the same conflict-safe sync. Works in CI too.
   [CLI guide](docs/cli.md)
 
@@ -99,7 +99,7 @@ and folder from lists.
 
 ## How it compares
 
-| | excalidraw.com | **drawvault** |
+| | excalidraw.com | **drawchi** |
 |---|:---:|:---:|
 | Free, no account needed | ✅ | ✅ |
 | Many drawings, organized with tags | — | ✅ |
@@ -112,24 +112,24 @@ and folder from lists.
 | AI agents can create and edit diagrams (MCP) | — | ✅ |
 | Real-time collaboration | ✅ | — (use Excalidraw for live sessions) |
 
-drawvault uses the same open-source Excalidraw editor, and the files are standard
+drawchi uses the same open-source Excalidraw editor, and the files are standard
 `.excalidraw`, so you can open them in Excalidraw, VS Code, or Obsidian at any time.
 
 ## Private by design
 
-- **No drawvault server.** The app is a static website, and your browser talks directly to
+- **No drawchi server.** The app is a static website, and your browser talks directly to
   GitHub or Google.
 - **No analytics, no ads, no tracking.**
 - **Least-privilege access.** GitHub uses a fine-grained token limited to the repos you pick.
-  Google Drive uses the `drive.file` permission, so drawvault sees only the files it created or
+  Google Drive uses the `drive.file` permission, so drawchi sees only the files it created or
   that you choose.
 - **Your files stay yours.** Everything is a normal file in your browser, repo, or Drive.
 
-Details: [Privacy](docs/privacy.md) · [Privacy policy](https://yuseferi.github.io/drawvault/privacy.html)
+Details: [Privacy](docs/privacy.md) · [Privacy policy](https://yuseferi.github.io/drawchi/privacy.html)
 
 ## Get started
 
-1. Open **<https://yuseferi.github.io/drawvault/>** and start drawing. Nothing to install or
+1. Open **<https://yuseferi.github.io/drawchi/>** and start drawing. Nothing to install or
    sign up for.
 2. When a drawing should live somewhere else, click **Save to…** and pick GitHub or Google
    Drive.
@@ -140,25 +140,25 @@ Guides: [GitHub sync](docs/github-sync.md) · [Google Drive](docs/google-drive.m
 ## FAQ
 
 **Is it really free?**
-Yes. drawvault is MIT-licensed open source with no paid tier. It runs as a static site, so
+Yes. drawchi is MIT-licensed open source with no paid tier. It runs as a static site, so
 there are no servers to pay for.
 
 **Can I use my existing `.excalidraw` files?**
 Yes. Open a local file from the canvas menu (☰ → **Open**), or import files from your repo
-or Drive through the **Library** in the sidebar. drawvault reads and writes standard
+or Drive through the **Library** in the sidebar. drawchi reads and writes standard
 Excalidraw files.
 
 **Can my team use it?**
 Yes, through the storage you already share. Point everyone at the same repo folder or Drive
-folder. drawvault warns about conflicting edits instead of overwriting them, and GitHub adds
+folder. drawchi warns about conflicting edits instead of overwriting them, and GitHub adds
 review through pull requests.
 
 **Why does GitHub need a token instead of "Sign in with GitHub"?**
-GitHub's one-click sign-in requires a server, and drawvault doesn't have one. The wizard opens
+GitHub's one-click sign-in requires a server, and drawchi doesn't have one. The wizard opens
 GitHub's token page already filled in, so it takes about 30 seconds, once.
 
 **What happens if I clear my browser?**
-Drawings kept only in this browser would be lost, so use **Back up everything** (drawvault
+Drawings kept only in this browser would be lost, so use **Back up everything** (drawchi
 reminds you) or save them to GitHub or Drive. Synced drawings are safe; import them again
 from the Library.
 
@@ -172,12 +172,12 @@ Yes. Every release includes a ready-to-serve bundle, and any static host works. 
 
 ## Built different
 
-drawvault's engine is written in **Go and compiled to WebAssembly**. It runs inside your
+drawchi's engine is written in **Go and compiled to WebAssembly**. It runs inside your
 browser and handles sessions, storage, sync, conflict detection, and the GitHub and Drive
 APIs. The React interface only draws the screen.
 
 ```
-React UI  ──await window.drawvault.*()──▶  Go WebAssembly engine
+React UI  ──await window.drawchi.*()──▶  Go WebAssembly engine
                                             ├─ sessions, tags, history, conflicts
                                             ├─ IndexedDB + localStorage (your device)
                                             └─ providers ── GitHub API · Google Drive API
@@ -195,7 +195,7 @@ Read more: [Architecture](docs/architecture.md) · [Bridge API](docs/bridge-api.
 Requires Go 1.21+ and Node.js 20+.
 
 ```sh
-git clone https://github.com/yuseferi/drawvault.git && cd drawvault
+git clone https://github.com/yuseferi/drawchi.git && cd drawchi
 npm --prefix web ci
 make dev        # builds the Wasm engine and starts Vite on http://localhost:5173
 ```
@@ -215,7 +215,7 @@ make dev        # builds the Wasm engine and starts Vite on http://localhost:517
 - Dropbox and OneDrive
 - One-click "Sign in with GitHub" (needs a GitHub App and a small token-exchange worker)
 
-Have an idea? [Open a discussion](https://github.com/yuseferi/drawvault/discussions).
+Have an idea? [Open a discussion](https://github.com/yuseferi/drawchi/discussions).
 
 ## Documentation
 
@@ -223,12 +223,12 @@ Have an idea? [Open a discussion](https://github.com/yuseferi/drawvault/discussi
 |---|---|
 | [GitHub sync](docs/github-sync.md) | Connecting, file paths, sync states, conflicts, limits |
 | [Google Drive](docs/google-drive.md) | Connecting Drive, permissions, staying signed in |
-| [CLI](docs/cli.md) | Installing and using the `drawvault` command |
+| [CLI](docs/cli.md) | Installing and using the `drawchi` command |
 | [MCP / AI agents](docs/mcp.md) | Connecting Claude, Codex, OpenCode, Pi; tools and diagram spec |
 | [Privacy](docs/privacy.md) | What is stored where, and what leaves your browser |
 | [Deployment](docs/deployment.md) | GitHub Pages, forks, other static hosts |
 | [Architecture](docs/architecture.md) | Engine, providers, storage, design decisions |
-| [Bridge API](docs/bridge-api.md) | Every `window.drawvault` method |
+| [Bridge API](docs/bridge-api.md) | Every `window.drawchi` method |
 | [Contributing](CONTRIBUTING.md) | Setup, checks, commit conventions, releases |
 | [Security](SECURITY.md) | Private vulnerability reporting |
 | [Changelog](CHANGELOG.md) | What changed in each release |
@@ -239,8 +239,8 @@ Bug reports, ideas, and pull requests are welcome. Start with [CONTRIBUTING.md](
 
 ## License
 
-[MIT](LICENSE) © [Yusef Mohamadi](https://github.com/yuseferi). drawvault builds on
+[MIT](LICENSE) © [Yusef Mohamadi](https://github.com/yuseferi). drawchi builds on
 [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT) and is not affiliated with or
 endorsed by the Excalidraw project, GitHub, or Google.
 
-<p align="center"><sub>If drawvault gives your diagrams a better home, a ⭐ helps others find it.</sub></p>
+<p align="center"><sub>If drawchi gives your diagrams a better home, a ⭐ helps others find it.</sub></p>

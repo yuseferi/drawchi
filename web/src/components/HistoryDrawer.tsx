@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Excalidraw } from '@excalidraw/excalidraw';
 import { X } from 'lucide-react';
-import type { DrawvaultAPI, Revision, RevisionContent, Session } from '../types/drawvault';
+import type { DrawchiAPI, Revision, RevisionContent, Session } from '../types/drawchi';
 
 function relativeTime(value: string) {
   const time = Date.parse(value);
@@ -17,7 +17,7 @@ function relativeTime(value: string) {
   return `${relative} · ${absolute}`;
 }
 
-export default function HistoryDrawer({ api, session, onClose, onRestore, theme, onLocked }: { api: DrawvaultAPI; session: Session; onClose: () => void; onRestore: (revision: string) => Promise<void>; theme: 'light' | 'dark'; onLocked: (work: () => Promise<void>) => void }) {
+export default function HistoryDrawer({ api, session, onClose, onRestore, theme, onLocked }: { api: DrawchiAPI; session: Session; onClose: () => void; onRestore: (revision: string) => Promise<void>; theme: 'light' | 'dark'; onLocked: (work: () => Promise<void>) => void }) {
   const [revisions, setRevisions] = useState<Revision[]>([]);
   const [selected, setSelected] = useState<RevisionContent | null>(null);
   const [loading, setLoading] = useState('Loading history…');

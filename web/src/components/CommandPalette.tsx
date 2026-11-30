@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import type { DrawvaultAPI, SearchHit } from '../types/drawvault';
+import type { DrawchiAPI, SearchHit } from '../types/drawchi';
 
 function Highlight({ text, query }: { text: string; query: string }) { const index = text.toLocaleLowerCase().indexOf(query.toLocaleLowerCase()); return index < 0 || !query ? <>{text}</> : <>{text.slice(0, index)}<mark>{text.slice(index, index + query.length)}</mark>{text.slice(index + query.length)}</>; }
-export default function CommandPalette({ api, onClose, onSelect, commands }: { api: DrawvaultAPI; onClose: () => void; onSelect: (id: string) => void; commands: { label: string; run: () => void; disabled?: boolean }[] }) {
+export default function CommandPalette({ api, onClose, onSelect, commands }: { api: DrawchiAPI; onClose: () => void; onSelect: (id: string) => void; commands: { label: string; run: () => void; disabled?: boolean }[] }) {
   const [query, setQuery] = useState(''); const [hits, setHits] = useState<SearchHit[]>([]); const [index, setIndex] = useState(0); const [error, setError] = useState(''); const input = useRef<HTMLInputElement>(null);
   useEffect(() => { const previous = document.activeElement as HTMLElement | null; input.current?.focus(); return () => previous?.focus(); }, []);
   useEffect(() => { let live = true; setIndex(0); if (!query.trim()) { setHits([]); setError(''); return; } const timer = setTimeout(() => { void api.searchSessions(query.trim()).then(result => { if (!live) return; if (!result.ok) throw new Error(result.error); setHits(result.data || []); setError(''); }).catch(e => { if (live) setError(e instanceof Error ? e.message : String(e)); }); }, 180); return () => { live = false; clearTimeout(timer); }; }, [api, query]);

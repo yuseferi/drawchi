@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 type state struct {
@@ -31,7 +31,14 @@ func SaveState(root string, s State) error                        { return saveS
 
 func loadState(root string, loc provider.Location) (state, error) {
 	s := state{Owner: loc.Owner, Repo: loc.Repo, Branch: loc.Branch, Dir: loc.Path, Files: map[string]string{}}
-	b, err := os.ReadFile(filepath.Join(root, ".drawvault", "state.json"))
+	dir := filepath.Join(root, ".drawchi")
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		// Read the old state only when the new state directory doesn't exist.
+		dir = filepath.Join(root, ".drawvault")
+	} else if err != nil {
+		return s, err
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "state.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
 	}
@@ -69,7 +76,7 @@ func validStatePath(name string) bool {
 }
 
 func saveState(root string, s state) error {
-	dir := filepath.Join(root, ".drawvault")
+	dir := filepath.Join(root, ".drawchi")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
@@ -92,7 +99,7 @@ func atomicWrite(dir, name string, data []byte, mode os.FileMode) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	f, err := os.CreateTemp(dir, ".drawvault-tmp-*")
+	f, err := os.CreateTemp(dir, ".drawchi-tmp-*")
 	if err != nil {
 		return err
 	}
@@ -391,7 +398,7 @@ func (a *app) push(ctx context.Context, cred provider.Credentials, loc provider.
 		if local == base && (!force || rem == base) {
 			continue
 		}
-		result, err := a.client.Write(ctx, cred, fileLocation(loc, n), data, base, force, "chore(diagram): update "+n+" via drawvault CLI")
+		result, err := a.client.Write(ctx, cred, fileLocation(loc, n), data, base, force, "chore(diagram): update "+n+" via drawchi CLI")
 		if err != nil {
 			var conflict *provider.ConflictError
 			if errors.As(err, &conflict) {

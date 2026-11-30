@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 type historyFake struct {
@@ -78,7 +78,7 @@ func TestHistoryRestorePreview(t *testing.T) {
 		t.Fatal(restored, err)
 	}
 	link, err := w.WritePreview(ctx, s.ID, "svg", base64.StdEncoding.EncodeToString([]byte("svg")))
-	if err != nil || link["webUrl"] != "url" || h.ext != ".svg" || h.mime != "image/svg+xml" || string(h.data) != "svg" || h.message != "chore(diagram): preview for Hello via drawvault" {
+	if err != nil || link["webUrl"] != "url" || h.ext != ".svg" || h.mime != "image/svg+xml" || string(h.data) != "svg" || h.message != "chore(diagram): preview for Hello via drawchi" {
 		t.Fatal(link, err, h)
 	}
 	if _, err = w.WritePreview(ctx, s.ID, "svg", "!"); !errors.Is(err, provider.ErrInvalidInput) {

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yuseferi/drawvault/internal/provider"
-	"github.com/yuseferi/drawvault/internal/session"
+	"github.com/yuseferi/drawchi/internal/provider"
+	"github.com/yuseferi/drawchi/internal/session"
 )
 
 type aboutFake struct{ email string }

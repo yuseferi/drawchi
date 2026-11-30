@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yuseferi/drawvault/internal/accounts"
-	"github.com/yuseferi/drawvault/internal/provider"
-	"github.com/yuseferi/drawvault/internal/session"
+	"github.com/yuseferi/drawchi/internal/accounts"
+	"github.com/yuseferi/drawchi/internal/provider"
+	"github.com/yuseferi/drawchi/internal/session"
 )
 
 type vaultFake struct {
@@ -110,7 +110,7 @@ func TestEncryptedSyncAndImport(t *testing.T) {
 				t.Fatal(got, err)
 			}
 			revision, err := w.LoadRevision(ctx, s.ID, "old")
-			if err != nil || len(revision.Tags) != 1 || revision.Tags[0] != "Secret Tag" || strings.Contains(revision.SceneJSON, `"drawvault":`) {
+			if err != nil || len(revision.Tags) != 1 || revision.Tags[0] != "Secret Tag" || strings.Contains(revision.SceneJSON, `"drawchi":`) {
 				t.Fatal(revision, err)
 			}
 			if _, err = m.SetTags(s.ID, []string{"Other"}); err != nil {

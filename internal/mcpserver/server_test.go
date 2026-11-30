@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/yuseferi/drawvault/internal/diagram"
+	"github.com/yuseferi/drawchi/internal/diagram"
 )
 
 func fakeEngine() DiagramEngine {
@@ -201,7 +201,7 @@ func TestDefaultEngineIntegration(t *testing.T) {
 	}
 	defer cs.Close()
 	created := call(t, cs, "create_diagram", map[string]any{"path": "real.excalidraw", "spec": map[string]any{"title": "Architecture", "nodes": []any{map[string]any{"id": "api", "label": "API"}}}}, false)
-	for _, want := range []string{filepath.Join(b.root.Name(), "real.excalidraw"), "1 node, 0 arrows", "☰ → Open", "https://yuseferi.github.io/drawvault/", "graph LR", "API"} {
+	for _, want := range []string{filepath.Join(b.root.Name(), "real.excalidraw"), "1 node, 0 arrows", "☰ → Open", "https://yuseferi.github.io/drawchi/", "graph LR", "API"} {
 		if !strings.Contains(contentText(t, created), want) {
 			t.Errorf("create text missing %q: %s", want, contentText(t, created))
 		}
@@ -260,7 +260,7 @@ func TestToolAnnotationsAndVersion(t *testing.T) {
 }
 
 func TestRunMissingTokenStdio(t *testing.T) {
-	for _, key := range []string{"DRAWVAULT_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"} {
+	for _, key := range []string{"DRAWCHI_TOKEN", "DRAWVAULT_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"} {
 		t.Setenv(key, "")
 	}
 	t.Setenv("PATH", t.TempDir()) // Do not consult a real gh login.
@@ -294,7 +294,7 @@ func TestRunMissingTokenStdio(t *testing.T) {
 		{"write_diagram", map[string]any{"path": "x.excalidraw", "excalidraw": "{\"type\":\"excalidraw\",\"elements\":[]}"}},
 	} {
 		res := call(t, cs, tc.name, tc.args, true)
-		if got := contentText(t, res); !strings.Contains(got, "Set GITHUB_TOKEN or run `gh auth login`") {
+		if got := contentText(t, res); !strings.Contains(got, "Set DRAWCHI_TOKEN or GITHUB_TOKEN") {
 			t.Errorf("%s: %s", tc.name, got)
 		}
 	}

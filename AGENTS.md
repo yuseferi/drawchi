@@ -1,26 +1,26 @@
 # AGENTS.md
 
-Guidance for AI coding agents working **on** this repository. To **use** drawvault from an
+Guidance for AI coding agents working **on** this repository. To **use** drawchi from an
 agent (read, create, or edit diagrams), see [docs/mcp.md](docs/mcp.md).
 
 ## Layout
 
 | Path | What lives there |
 |---|---|
-| `cmd/wasm` | Wasm entrypoint; registers every `window.drawvault` method |
-| `cmd/drawvault` | CLI and MCP server entrypoint (`drawvault mcp`) |
+| `cmd/wasm` | Wasm entrypoint; registers every `window.drawchi` method |
+| `cmd/drawchi` | CLI and MCP server entrypoint (`drawchi mcp`) |
 | `internal/workspace` | Sessions × locations × accounts: sync, conflicts, history, backup, vault |
 | `internal/session` | Session index, scenes, tags, search, thumbnails, library (browser storage via KV/BlobStore) |
 | `internal/accounts`, `internal/vault` | Connected accounts; passphrase vault (PBKDF2 + AES-GCM) |
 | `internal/provider` | Storage-provider interface and classified errors. `internal/github` and `internal/gdrive` implement it |
 | `internal/diagram` | Pure-Go Excalidraw builder, summarizer, and editor (used by MCP) |
 | `internal/cli`, `internal/mcpserver` | CLI commands and MCP tools |
-| `web/src` | React UI. `web/src/types/drawvault.d.ts` is **the** bridge contract |
+| `web/src` | React UI. `web/src/types/drawchi.d.ts` is **the** bridge contract |
 | `e2e/` | Playwright tests against mocked GitHub and Drive |
 
 ## Rules
 
-- **Contracts first.** Change `web/src/types/drawvault.d.ts`, the Go implementation, and
+- **Contracts first.** Change `web/src/types/drawchi.d.ts`, the Go implementation, and
   `docs/bridge-api.md` together. `internal/provider/provider.go` and `internal/diagram/diagram.go`
   are shared contracts too.
 - **`syscall/js` only in `*_js.go` files** with the `js && wasm` build tag. Everything else

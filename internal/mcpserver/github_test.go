@@ -13,8 +13,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/yuseferi/drawvault/internal/github"
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/github"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 func TestGitHubBackendMCP(t *testing.T) {
@@ -105,7 +105,7 @@ func TestGitHubBackendMCP(t *testing.T) {
 		t.Errorf("unexpected update text: %s", contentText(t, updated))
 	}
 	mu.Lock()
-	if message != "chore(diagram): update arch.excalidraw via drawvault MCP" {
+	if message != "chore(diagram): update arch.excalidraw via drawchi MCP" {
 		t.Error(message)
 	}
 	data = []byte(`{"type":"excalidraw","elements":[],"title":"external"}`)
@@ -115,7 +115,7 @@ func TestGitHubBackendMCP(t *testing.T) {
 }
 
 func TestGitHubTokenCanBeAddedAfterStartup(t *testing.T) {
-	for _, key := range []string{"DRAWVAULT_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"} {
+	for _, key := range []string{"DRAWCHI_TOKEN", "DRAWVAULT_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"} {
 		t.Setenv(key, "")
 	}
 	t.Setenv("PATH", t.TempDir())
@@ -144,7 +144,7 @@ func TestGitHubTokenCanBeAddedAfterStartup(t *testing.T) {
 	}
 	cs := connect(t, b, false)
 	res := call(t, cs, "list_diagrams", map[string]any{}, true)
-	if !strings.Contains(contentText(t, res), "Set GITHUB_TOKEN") {
+	if !strings.Contains(contentText(t, res), "Set DRAWCHI_TOKEN or GITHUB_TOKEN") {
 		t.Fatal(contentText(t, res))
 	}
 	t.Setenv("GITHUB_TOKEN", "newly-added-token")

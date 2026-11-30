@@ -5,15 +5,15 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const chrome = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const url = process.env.DRAWVAULT_URL || 'http://127.0.0.1:4179/';
+const url = process.env.DRAWCHI_URL || 'http://127.0.0.1:4179/';
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   page.on('pageerror', error => console.error('Browser error:', error.message));
   await page.goto(url);
-  await page.waitForFunction(() => window.drawvault, null, { timeout: 30000 });
+  await page.waitForFunction(() => window.drawchi, null, { timeout: 30000 });
   await page.evaluate(async () => {
-    const api = window.drawvault;
+    const api = window.drawchi;
     const base = (id, type, x, y, width, height, opts = {}) => ({ id, type, x, y, width, height, angle: 0, strokeColor: '#46415e', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 2, strokeStyle: 'solid', roughness: 1, opacity: 100, groupIds: [], frameId: null, roundness: null, seed: id.length * 77 + x, version: 1, versionNonce: id.length * 334, isDeleted: false, boundElements: null, updated: 1, link: null, locked: false, ...opts });
     const rect = (id, x, y, w, h, color) => base(id, 'rectangle', x, y, w, h, { backgroundColor: color, roundness: { type: 3 } });
     const label = (id, x, y, value, size = 22, color = '#292642') => base(id, 'text', x, y, value.length * size * .6, size * 1.25, { strokeColor: color, text: value, fontSize: size, fontFamily: 2, textAlign: 'left', verticalAlign: 'top', containerId: null, originalText: value, autoResize: true, lineHeight: 1.25 });
@@ -30,7 +30,7 @@ try {
       rect('note', 435, 435, 270, 108, '#f7f5ff'), label('note-title', 461, 457, 'Good ideas evolve.', 20), label('note-copy', 461, 491, 'Your history comes along.', 15, '#706b86'),
       label('footer', 103, 599, 'Make space for the next idea', 17, '#6965db'),
     ];
-    const scene = JSON.stringify({ type: 'excalidraw', version: 2, source: 'https://drawvault.local', elements, appState: { viewBackgroundColor: '#ffffff', scrollX: 0, scrollY: 0, zoom: { value: 1 } }, files: {} });
+    const scene = JSON.stringify({ type: 'excalidraw', version: 2, source: 'https://drawchi.local', elements, appState: { viewBackgroundColor: '#ffffff', scrollX: 0, scrollY: 0, zoom: { value: 1 } }, files: {} });
     for (const [title, tags] of [['Product roadmap', ['planning', 'team']], ['Team rituals', ['team']], ['System architecture', ['engineering']], ['Idea to launch', ['planning', 'team']], ['Research notes', ['research']]]) {
       const created = await api.createSession(title);
       if (!created.ok) throw new Error(created.error);
@@ -43,13 +43,17 @@ try {
     }
   });
   await page.reload();
-  await page.waitForFunction(() => window.drawvault, null, { timeout: 30000 });
+  await page.waitForFunction(() => window.drawchi, null, { timeout: 30000 });
   await page.getByText('Idea to launch', { exact: true }).first().waitFor();
   await page.getByText('Idea to launch', { exact: true }).first().click();
   await page.locator('.excalidraw canvas').first().waitFor();
   await page.waitForTimeout(2500);
+  await page.mouse.move(5, 5); // keep the pointer off the canvas
+  // Excalidraw can size its canvas before the layout settles; a resize makes it redraw at full size.
+  await page.setViewportSize({ width: 1440, height: 901 }); await page.waitForTimeout(400);
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(1500);
   const shot = await page.screenshot();
-  await sharp(shot).png({ palette: true, quality: 95, effort: 10 }).toFile(path.join(root, 'docs/assets/screenshot-workspace.png'));
+  await sharp(shot).png({ compressionLevel: 9, effort: 10 }).toFile(path.join(root, 'docs/assets/screenshot-workspace.png'));
   console.log('Captured workspace at 1440×900, device scale factor 2.');
   if (process.env.TOK) {
     await page.getByRole('button', { name: /Save to/i }).first().click();
@@ -57,11 +61,10 @@ try {
     await page.getByRole('button', { name: /GitHub/ }).first().click();
     await next();
     await page.getByLabel(/Paste your token/i).waitFor();
-    await sharp(await page.screenshot()).png({ palette: true, quality: 95, effort: 10 }).toFile(path.join(root, 'docs/assets/screenshot-github-settings.png'));
     await page.getByLabel(/Paste your token/i).fill(process.env.TOK);
     await next();
-    await page.getByLabel(/Search repositories/i).fill('drawvault-e2e');
-    await page.getByText('yuseferi/drawvault-e2e', { exact: false }).first().click();
+    await page.getByLabel(/Search repositories/i).fill('drawchi-e2e');
+    await page.getByText('yuseferi/drawchi-e2e', { exact: false }).first().click();
     await next();
     for (let i = 0; i < 5 && !(await page.getByRole('button', { name: /Save here/i }).count()); i++) await next();
     await page.getByRole('button', { name: /Save here/i }).waitFor();

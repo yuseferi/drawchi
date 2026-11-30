@@ -17,7 +17,7 @@ import (
 
 // Run starts an MCP server. Diagnostics go to errOut; stdio protocol uses in and out.
 func Run(ctx context.Context, args []string, in io.ReadCloser, out io.WriteCloser, errOut io.Writer, version string) int {
-	fs := flag.NewFlagSet("drawvault mcp", flag.ContinueOnError)
+	fs := flag.NewFlagSet("drawchi mcp", flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	local := fs.String("local", "", "Local drawings directory (default ./diagrams)")
 	repo := fs.String("repo", "", "GitHub owner/repo")
@@ -88,7 +88,7 @@ func Run(ctx context.Context, args []string, in io.ReadCloser, out io.WriteClose
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, nil)
 	server := &http.Server{Handler: http.NewCrossOriginProtection().Handler(h), ReadHeaderTimeout: 10 * time.Second}
 	go func() { <-ctx.Done(); _ = server.Close() }()
-	fmt.Fprintf(errOut, "drawvault MCP listening on %s\n", listener.Addr())
+	fmt.Fprintf(errOut, "drawchi MCP listening on %s\n", listener.Addr())
 	if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintln(errOut, err)
 		return 1

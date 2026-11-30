@@ -1,4 +1,4 @@
-import type { Account, Location } from './types/drawvault';
+import type { Account, Location } from './types/drawchi';
 
 export type StorageState = 'browser' | 'ok' | 'needs_auth' | 'invalid' | 'missing' | 'locked';
 

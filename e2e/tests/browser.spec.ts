@@ -73,7 +73,7 @@ test('GitHub wizard saves a new drawing', async ({ page, cloud }) => {
 test('missing storage account can be moved to this browser', async ({ page, cloud }) => {
   await open(page); await create(page);
   await page.evaluate(async () => {
-    const api = (window as any).drawvault;
+    const api = (window as any).drawchi;
     const session = (await api.listSessions()).data[0];
     const result = await api.setLocation(session.id, JSON.stringify({ provider: 'github', accountId: 'missing-account', owner: 'alice', repo: 'drawings', branch: 'main', path: 'diagrams/missing.excalidraw' }));
     if (!result.ok) throw new Error(result.error);
@@ -98,7 +98,7 @@ test('conflict: keep both preserves local copy and loads remote', async ({ page,
   const dialog = page.getByRole('dialog', { name: 'Two versions of this drawing' });
   await expect(dialog).toBeVisible(); await dialog.getByRole('button', { name: /Keep both/ }).click();
   await expect(page.getByRole('button', { name: /Untitled drawing \(my copy\)/ }).first()).toBeVisible();
-  const sessions = await page.evaluate(async () => { const api = (window as any).drawvault; const list = await api.listSessions(); return Promise.all(list.data.map((s: any) => api.loadSession(s.id))); });
+  const sessions = await page.evaluate(async () => { const api = (window as any).drawchi; const list = await api.listSessions(); return Promise.all(list.data.map((s: any) => api.loadSession(s.id))); });
   const original = sessions.find((s: any) => s.data.title === 'Untitled drawing').data;
   expect(JSON.parse(original.sceneJSON).source).toBe('remote-test');
   expect(JSON.parse(original.sceneJSON).elements).toEqual(JSON.parse(remote).elements);
@@ -169,11 +169,11 @@ test('shape library import persists across sessions and reload', async ({ page, 
   let confirmations = 0;
   page.on('dialog', dialog => { confirmations++; void dialog.accept(); });
   await page.evaluate(() => { window.location.hash = `addLibrary=${encodeURIComponent('https://libraries.excalidraw.com/test.excalidrawlib')}&token=x`; });
-  await expect.poll(async () => page.evaluate(async () => JSON.parse((await (window as any).drawvault.getLibrary()).data).length)).toBe(1);
+  await expect.poll(async () => page.evaluate(async () => JSON.parse((await (window as any).drawchi.getLibrary()).data).length)).toBe(1);
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
   await page.getByRole('button', { name: 'New session' }).click();
   await page.reload(); await expect(page.getByRole('button', { name: 'New session' })).toBeVisible();
-  await expect.poll(async () => page.evaluate(async () => JSON.parse((await (window as any).drawvault.getLibrary()).data).length)).toBe(1);
+  await expect.poll(async () => page.evaluate(async () => JSON.parse((await (window as any).drawchi.getLibrary()).data).length)).toBe(1);
   await page.getByRole('checkbox', { name: 'Library', exact: true }).check({ force: true });
   await expect(page.getByText('Excalidraw Library', { exact: true })).toBeVisible();
   expect(confirmations).toBe(1);
@@ -204,7 +204,7 @@ test('backup ZIP contains backup.json and merge restore adds a session', async (
 
 test('command palette finds text inside a drawing', async ({ page, cloud }) => {
   await open(page); await create(page);
-  await page.evaluate(async () => { const api = (window as any).drawvault; const meta = (await api.listSessions()).data[0]; const session = (await api.loadSession(meta.id)).data; const scene = JSON.parse(session.sceneJSON); scene.elements = [{ id: 'text-search', type: 'text', text: 'nebula watermelon', originalText: 'nebula watermelon', isDeleted: false }]; const result = await api.saveSession(meta.id, JSON.stringify(scene)); if (!result.ok) throw new Error(result.error); });
+  await page.evaluate(async () => { const api = (window as any).drawchi; const meta = (await api.listSessions()).data[0]; const session = (await api.loadSession(meta.id)).data; const scene = JSON.parse(session.sceneJSON); scene.elements = [{ id: 'text-search', type: 'text', text: 'nebula watermelon', originalText: 'nebula watermelon', isDeleted: false }]; const result = await api.saveSession(meta.id, JSON.stringify(scene)); if (!result.ok) throw new Error(result.error); });
   await page.keyboard.press('ControlOrMeta+k');
   const palette = page.getByRole('dialog', { name: 'Search and commands' });
   await palette.getByLabel('Search drawings and commands').fill('nebula watermelon');
@@ -222,7 +222,7 @@ test('vault encrypts remote drawings and unlocks after reload', async ({ page, c
   await settings.getByRole('button', { name: 'Enable encryption' }).click();
   await expect(settings.getByText('Enabled · Unlocked')).toBeVisible({ timeout: 15000 });
   await settings.getByRole('button', { name: 'Close settings' }).click();
-  await page.evaluate(async () => { const api = (window as any).drawvault; const meta = (await api.listSessions()).data[0]; const session = (await api.loadSession(meta.id)).data; const scene = JSON.parse(session.sceneJSON); scene.elements = [{ id: 'secret', type: 'text', text: 'secret nebula', originalText: 'secret nebula', isDeleted: false }]; await api.saveSession(meta.id, JSON.stringify(scene)); });
+  await page.evaluate(async () => { const api = (window as any).drawchi; const meta = (await api.listSessions()).data[0]; const session = (await api.loadSession(meta.id)).data; const scene = JSON.parse(session.sceneJSON); scene.elements = [{ id: 'secret', type: 'text', text: 'secret nebula', originalText: 'secret nebula', isDeleted: false }]; await api.saveSession(meta.id, JSON.stringify(scene)); });
   await page.getByRole('button', { name: 'Save to…' }).click();
   const wizard = page.getByRole('dialog');
   await wizard.getByRole('button', { name: /^GitHub/ }).click(); await wizard.getByRole('button', { name: 'Next' }).click();
@@ -234,7 +234,7 @@ test('vault encrypts remote drawings and unlocks after reload', async ({ page, c
   const payload = Buffer.from([...cloud.files.values()][0].content, 'base64').toString(); expect(JSON.parse(payload).type).toBe('drawvault-encrypted'); expect(payload).not.toContain('secret nebula');
   await page.reload(); await expect(page.getByRole('button', { name: 'Sync', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sync', exact: true }).click();
-  const unlock = page.getByRole('dialog', { name: 'Unlock drawvault' }); await unlock.getByLabel('Passphrase', { exact: true }).fill('incorrect password'); await unlock.getByRole('button', { name: 'Unlock', exact: true }).click();
+  const unlock = page.getByRole('dialog', { name: 'Unlock drawchi' }); await unlock.getByLabel('Passphrase', { exact: true }).fill('incorrect password'); await unlock.getByRole('button', { name: 'Unlock', exact: true }).click();
   await expect(unlock.getByRole('alert')).toBeVisible({ timeout: 15000 });
   await unlock.getByLabel('Passphrase', { exact: true }).fill('correct horse battery staple'); await unlock.getByRole('button', { name: 'Unlock', exact: true }).click();
   await expect(unlock).toHaveCount(0, { timeout: 15000 }); await expect.poll(() => cloud.puts, { timeout: 20000 }).toBe(2);
@@ -261,14 +261,14 @@ test('pagehide flushes pending canvas edits', async ({ page, cloud }) => {
   await open(page); await create(page); await page.getByRole('radio', { name: 'Rectangle' }).check({ force: true }); await draw(page);
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
   await expect.poll(async () => page.evaluate(async () => {
-    const api = (window as any).drawvault; const meta = (await api.listSessions()).data[0];
+    const api = (window as any).drawchi; const meta = (await api.listSessions()).data[0];
     return JSON.parse((await api.loadSession(meta.id)).data.sceneJSON).elements.length;
   })).toBeGreaterThan(0);
 });
 
 async function makeUnsynced(page: Page) {
   await page.evaluate(async () => {
-    const api = (window as any).drawvault; const meta = (await api.listSessions()).data[0];
+    const api = (window as any).drawchi; const meta = (await api.listSessions()).data[0];
     const s = (await api.loadSession(meta.id)).data; const scene = JSON.parse(s.sceneJSON);
     scene.source = 'unsynced-local-edit'; await api.saveSession(s.id, JSON.stringify(scene));
   });
@@ -284,7 +284,7 @@ test('pull latest over unsynced work asks first and can keep a copy', async ({ p
   await confirm.getByRole('button', { name: 'Keep a copy and replace' }).click();
   await expect(page.getByRole('button', { name: /Untitled drawing \(local copy\)/ }).first()).toBeVisible();
   const copies = await page.evaluate(async () => {
-    const api = (window as any).drawvault; const list = (await api.listSessions()).data;
+    const api = (window as any).drawchi; const list = (await api.listSessions()).data;
     const copy = list.find((s: any) => s.title.includes('(local copy)'));
     return JSON.parse((await api.loadSession(copy.id)).data.sceneJSON).source;
   });
@@ -322,7 +322,7 @@ test('command palette runs the command that has keyboard focus', async ({ page, 
 
 async function savedElements(page: Page) {
   return page.evaluate(async () => {
-    const api = (window as any).drawvault; const meta = (await api.listSessions()).data[0];
+    const api = (window as any).drawchi; const meta = (await api.listSessions()).data[0];
     return JSON.parse((await api.loadSession(meta.id)).data.sceneJSON).elements.filter((e: any) => !e.isDeleted).length;
   });
 }

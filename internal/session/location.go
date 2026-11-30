@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 // RepointAccount updates references without changing revisions or sync state.
@@ -284,15 +284,17 @@ func SceneWithTags(scene string, tags []string) ([]byte, error) {
 	}
 	delete(doc, "goexcali")
 	delete(doc, "drawvault")
-	if len(tags) > 0 {
-		b, err := json.Marshal(struct {
-			Tags []string `json:"tags"`
-		}{tags})
-		if err != nil {
-			return nil, err
-		}
-		doc["drawvault"] = b
+	delete(doc, "drawchi")
+	if tags == nil {
+		tags = []string{}
 	}
+	b, err := json.Marshal(struct {
+		Tags []string `json:"tags"`
+	}{tags})
+	if err != nil {
+		return nil, err
+	}
+	doc["drawchi"] = b
 	return json.Marshal(doc)
 }
 
@@ -304,16 +306,12 @@ func SceneTags(scene []byte) ([]string, error) {
 	var meta struct {
 		Tags []string `json:"tags"`
 	}
-	raw, ok := doc["drawvault"]
-	if ok {
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &fields); err != nil {
-			return nil, err
+	var raw json.RawMessage
+	for _, key := range []string{"drawchi", "drawvault", "goexcali"} {
+		if value, ok := doc[key]; ok {
+			raw = value
+			break
 		}
-		_, ok = fields["tags"]
-	}
-	if !ok {
-		raw = doc["goexcali"]
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &meta); err != nil {

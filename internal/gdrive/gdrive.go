@@ -13,7 +13,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 const (
@@ -325,7 +325,7 @@ func apiError(status int, data []byte) error {
 	case http.StatusUnauthorized:
 		message, kind = "Google sign-in expired — reconnect Google Drive", provider.ErrAuthRequired
 	case http.StatusForbidden:
-		message, kind = "Google Drive access forbidden — drive.file only sees files drawvault created or you picked", provider.ErrForbidden
+		message, kind = "Google Drive access forbidden — drive.file only sees files drawchi created or you picked", provider.ErrForbidden
 		for _, e := range envelope.Error.Errors {
 			if e.Reason == "rateLimitExceeded" || e.Reason == "userRateLimitExceeded" {
 				message, kind = "Google Drive rate limit exceeded", provider.ErrRateLimited

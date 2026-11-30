@@ -37,7 +37,7 @@ func TestBuildSummary(t *testing.T) {
 	if err := json.Unmarshal(a, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc.Type != "excalidraw" || doc.Version != 2 || doc.Source != "drawvault" {
+	if doc.Type != "excalidraw" || doc.Version != 2 || doc.Source != "drawchi" {
 		t.Fatal(doc)
 	}
 	last := ""
@@ -212,9 +212,9 @@ func TestApplyPreservesUnknownIntegerAndReferences(t *testing.T) {
 	}
 }
 
-// Set DRAWVAULT_WRITE_SAMPLE=1 when intentionally regenerating the visual fixture.
+// Set DRAWCHI_WRITE_SAMPLE=1 when intentionally regenerating the visual fixture.
 func TestGenerateSample(t *testing.T) {
-	if os.Getenv("DRAWVAULT_WRITE_SAMPLE") != "1" {
+	if os.Getenv("DRAWCHI_WRITE_SAMPLE") != "1" {
 		return
 	}
 	data, err := Build(sampleSpec())

@@ -1,6 +1,6 @@
 package workspace
 
-import "github.com/yuseferi/drawvault/internal/vault"
+import "github.com/yuseferi/drawchi/internal/vault"
 
 func (w *Workspace) VaultStatus() (vault.Status, error) { return w.Accounts.Vault.Status() }
 func (w *Workspace) EnableVault(passphrase string) (vault.Status, error) {

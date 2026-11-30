@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yuseferi/drawvault/internal/provider"
-	"github.com/yuseferi/drawvault/internal/session"
-	"github.com/yuseferi/drawvault/internal/vault"
+	"github.com/yuseferi/drawchi/internal/provider"
+	"github.com/yuseferi/drawchi/internal/session"
+	"github.com/yuseferi/drawchi/internal/vault"
 )
 
 // Legacy prefix retained for compatibility with existing localStorage data.

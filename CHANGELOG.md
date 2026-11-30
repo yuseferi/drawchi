@@ -1,12 +1,22 @@
 # Changelog
 
-All notable changes to drawvault are documented here. The format follows
+All notable changes to drawchi are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/). Versions are released automatically from
 Conventional Commit messages. Each release's notes are on the
-[Releases page](https://github.com/yuseferi/drawvault/releases).
+[Releases page](https://github.com/yuseferi/drawchi/releases).
 
 ## Unreleased
+
+### Changed
+
+- **drawvault is now drawchi.** The app moved to https://yuseferi.github.io/drawchi/;
+  the old https://yuseferi.github.io/drawvault/ URL no longer serves the app. Browser data
+  remains available on the same origin. `window.drawvault` remains as a deprecated alias
+  for one release; `window.goexcali` has been removed. The CLI accepts `DRAWVAULT_TOKEN`
+  as a fallback and migrates `.drawvault/state.json` to `.drawchi/state.json` on first write.
+
+## v0.8.1
 
 ### Fixed
 

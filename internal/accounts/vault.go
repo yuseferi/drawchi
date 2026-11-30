@@ -1,8 +1,8 @@
 package accounts
 
 import (
-	"github.com/yuseferi/drawvault/internal/provider"
-	"github.com/yuseferi/drawvault/internal/vault"
+	"github.com/yuseferi/drawchi/internal/provider"
+	"github.com/yuseferi/drawchi/internal/vault"
 )
 
 // EnableVault converts all existing GitHub tokens before returning success.

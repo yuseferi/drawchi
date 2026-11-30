@@ -7,7 +7,7 @@ import (
 	"errors"
 )
 
-// Location mirrors the Location type in web/src/types/drawvault.d.ts. Fields not
+// Location mirrors the Location type in web/src/types/drawchi.d.ts. Fields not
 // relevant to a provider are "".
 type Location struct {
 	Provider   string `json:"provider"` // "browser" | "github" | "gdrive"

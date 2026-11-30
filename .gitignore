@@ -6,3 +6,7 @@
 /dist/
 web/public/fonts/
 node_modules/
+
+# local env (Google IDs for dev)
+.env.local
+.env.*.local

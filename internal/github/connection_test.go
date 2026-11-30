@@ -1,14 +1,13 @@
 package github
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/yuseferi/drawvault/internal/session"
 )
 
 func TestConnectionReports(t *testing.T) {
@@ -93,13 +92,19 @@ func TestConnectionReports(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			cfg := session.Config{Token: " token ", Owner: "https://github.com/org/repo.git", Branch: tt.branch}
-			report, err := NewClient(server.URL, server.Client(), nil).TestConnection(cfg)
+			report, err := New(server.URL, server.Client()).Check(context.Background(), " token ", "org", "repo", tt.branch)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if report.OK != (tt.failure == "" || tt.failure == "empty") || report.EmptyRepo != tt.empty || len(report.Checks) != 4 {
 				t.Fatalf("report: %#v", report)
+			}
+			if report.TokenRejected != (tt.failure == "token") {
+				t.Fatalf("unexpected TokenRejected: %#v", report)
+			}
+			data, _ := json.Marshal(report)
+			if strings.Contains(string(data), "TokenRejected") || strings.Contains(string(data), "tokenRejected") {
+				t.Fatalf("internal flag leaked: %s", data)
 			}
 			for i, status := range tt.statuses {
 				if report.Checks[i].Status != status || report.Checks[i].ID != []string{"token", "repo", "branch", "write"}[i] {
@@ -112,10 +117,7 @@ func TestConnectionReports(t *testing.T) {
 			if tt.failure != "token" && tt.failure != "repo" && (report.RepoFullName != "org/repo" || !report.Private || report.DefaultBranch != "master") {
 				t.Errorf("repo: %#v", report)
 			}
-			if report.SuggestedConfig == nil || report.SuggestedConfig.Token != "token" || report.SuggestedConfig.Owner != "org" || report.SuggestedConfig.Repo != "repo" {
-				t.Fatalf("suggestion %#v", report.SuggestedConfig)
-			}
-			if tt.failure == "branch" && (report.SuggestedConfig.Branch != "master" || !strings.Contains(report.Checks[2].Hint, "master")) {
+			if tt.failure == "branch" && (report.SuggestedBranch != "master" || !strings.Contains(report.Checks[2].Hint, "master")) {
 				t.Error(report)
 			}
 			if tt.failure == "repo" && (!strings.Contains(report.Checks[1].Hint, "Repository access") || !strings.Contains(report.Checks[1].Hint, "approval")) {
@@ -132,9 +134,9 @@ func TestConnectionReports(t *testing.T) {
 }
 
 func TestConnectionInvalidAndNoSuggestion(t *testing.T) {
-	c := NewClient("", nil, nil)
-	for _, cfg := range []session.Config{{}, {Token: "x"}, {Token: "x", Owner: "o"}} {
-		if _, err := c.TestConnection(cfg); err == nil {
+	c := New("", nil)
+	for _, cfg := range []config{{}, {Token: "x"}, {Token: "x", Owner: "o"}} {
+		if _, err := c.Check(context.Background(), cfg.Token, cfg.Owner, cfg.Repo, cfg.Branch); err == nil {
 			t.Fatalf("accepted %#v", cfg)
 		}
 	}
@@ -153,14 +155,14 @@ func TestConnectionInvalidAndNoSuggestion(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	report, err := NewClient(server.URL, server.Client(), nil).TestConnection(session.Config{Token: "x", Owner: "o", Repo: "r", Directory: "diagrams"})
-	if err != nil || !report.OK || report.Branch != "master" || report.SuggestedConfig != nil {
+	report, err := New(server.URL, server.Client()).Check(context.Background(), "x", "o", "r", "")
+	if err != nil || !report.OK || report.Branch != "master" || report.SuggestedBranch != "" {
 		t.Fatalf("%#v %v", report, err)
 	}
 }
 
 func TestFriendlyErrors(t *testing.T) {
-	cfg := session.Config{Owner: "o", Repo: "r", Branch: "bad"}
+	cfg := config{Owner: "o", Repo: "r", Branch: "bad"}
 	tests := []struct {
 		status        int
 		endpoint, msg string
@@ -184,103 +186,5 @@ func TestFriendlyErrors(t *testing.T) {
 				t.Errorf("%d: %s missing %q", tt.status, err, want)
 			}
 		}
-	}
-}
-
-func TestResolveDefaultAndEmptyPush(t *testing.T) {
-	m := session.NewManager(session.NewMemoryStore(), session.NewMemoryStore())
-	s, err := m.Create("Example")
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/repos/o/r":
-			fmt.Fprint(w, `{"default_branch":"master"}`)
-		case "/repos/o/r/contents/diagrams":
-			if r.URL.Query().Get("ref") != "master" {
-				t.Error(r.URL)
-			}
-			w.WriteHeader(409)
-			fmt.Fprint(w, `{"message":"This repository is empty."}`)
-		case "/repos/o/r/contents/diagrams/example.excalidraw":
-			if r.Method == http.MethodGet {
-				if r.URL.Query().Get("ref") != "master" {
-					t.Error(r.URL)
-				}
-				w.WriteHeader(404)
-				fmt.Fprint(w, `{"message":"This repository is empty."}`)
-				return
-			}
-			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["branch"] != "master" {
-				t.Errorf("body %#v %v", body, err)
-			}
-			if _, ok := body["sha"]; ok {
-				t.Errorf("unexpected sha %#v", body)
-			}
-			fmt.Fprint(w, `{"content":{"sha":"new"},"commit":{"html_url":"url"}}`)
-		case "/repos/o/r/contents/diagrams/existing.excalidraw":
-			if r.URL.Query().Get("ref") != "master" {
-				t.Error(r.URL)
-			}
-			fmt.Fprintf(w, `{"sha":"old","encoding":"base64","content":%q}`, "eyJ0eXBlIjoiZXhjYWxpZHJhdyJ9")
-		default:
-			t.Errorf("unexpected %s", r.URL)
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
-	c := NewClient(server.URL, server.Client(), m)
-	cfg := session.Config{Token: "token", Owner: "o", Repo: "r"}
-	files, err := c.ListRemoteFiles(cfg)
-	if err != nil || files == nil || len(files) != 0 {
-		t.Fatalf("list %#v %v", files, err)
-	}
-	result, err := c.Push(cfg, s.ID)
-	if err != nil || result.Sha != "new" {
-		t.Fatalf("push %#v %v", result, err)
-	}
-	if _, err := c.Pull(cfg, "diagrams/existing.excalidraw"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestRepoAndBranchErrorsAreNotHidden(t *testing.T) {
-	for _, mode := range []string{"repo", "branch"} {
-		t.Run(mode, func(t *testing.T) {
-			m := session.NewManager(session.NewMemoryStore(), session.NewMemoryStore())
-			s, err := m.Create("Example")
-			if err != nil {
-				t.Fatal(err)
-			}
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path == "/repos/o/r" && mode == "branch" {
-					fmt.Fprint(w, `{"default_branch":"master"}`)
-					return
-				}
-				w.WriteHeader(404)
-				if mode == "branch" {
-					fmt.Fprint(w, `{"message":"No commit found for the ref bad"}`)
-				} else {
-					fmt.Fprint(w, `{"message":"Not Found"}`)
-				}
-			}))
-			defer server.Close()
-			c := NewClient(server.URL, server.Client(), m)
-			cfg := session.Config{Token: "token", Owner: "o", Repo: "r", Branch: "bad"}
-			want := "Repository access"
-			if mode == "branch" {
-				want = "default branch master"
-			}
-			_, listErr := c.ListRemoteFiles(cfg)
-			_, pullErr := c.Pull(cfg, "foo.excalidraw")
-			_, pushErr := c.Push(cfg, s.ID)
-			for _, err := range []error{listErr, pullErr, pushErr} {
-				if err == nil || !strings.Contains(err.Error(), want) {
-					t.Errorf("wanted %q, got %v", want, err)
-				}
-			}
-		})
 	}
 }

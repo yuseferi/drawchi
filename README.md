@@ -2,19 +2,19 @@
 
 ![drawvault: every diagram, versioned](docs/assets/hero.png)
 
-**A multi-session Excalidraw workspace that keeps your diagrams in a GitHub repository.**<br>
+**A multi-session Excalidraw workspace that saves each diagram where you choose: this browser, a GitHub repo, or Google Drive.**<br>
 The state, storage, and sync engine is written in Go and runs in the browser as WebAssembly.
-No backend server: your drawings stay in your browser until you push them to your own repo.
+No backend server: your drawings go only to the places you connect.
 
 [![CI](https://github.com/yuseferi/drawvault/actions/workflows/ci.yml/badge.svg)](https://github.com/yuseferi/drawvault/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/yuseferi/drawvault?color=2f6b4f)](https://github.com/yuseferi/drawvault/releases)
+[![Release](https://img.shields.io/github/v/release/yuseferi/drawvault?color=6965db)](https://github.com/yuseferi/drawvault/releases)
 [![Go version](https://img.shields.io/github/go-mod/go-version/yuseferi/drawvault)](go.mod)
-[![License: MIT](https://img.shields.io/badge/license-MIT-2f6b4f)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-6965db)](LICENSE)
 [![Live demo](https://img.shields.io/badge/demo-GitHub_Pages-6bb5ff)](https://yuseferi.github.io/drawvault/)
 
-**Go Wasm engine** · **any number of local sessions** · **push and pull `.excalidraw` files** · **no server, no telemetry**
+**Go Wasm engine** · **sessions and tags** · **GitHub and Google Drive** · **conflict-safe sync** · **no server, no telemetry**
 
-[Try it](https://yuseferi.github.io/drawvault/) · [Quick start](#quick-start) · [GitHub sync](#sync-with-github) · [How it works](#how-it-works) · [Docs](#documentation)
+[Try it](https://yuseferi.github.io/drawvault/) · [Quick start](#quick-start) · [Where drawings are saved](#where-drawings-are-saved) · [How it works](#how-it-works) · [Docs](#documentation)
 
 </div>
 
@@ -29,11 +29,13 @@ to your Downloads folder drift away from the code they describe. drawvault gives
 
 - **Sessions.** Keep as many diagrams as you like, switch between them instantly, and rename
   or delete them from the sidebar. Every change is saved locally 800 ms after you stop drawing.
-- **Git as storage.** Push a session to a folder in any GitHub repo as a standard
-  `.excalidraw` file, pull it back on another machine, or import files a teammate committed.
-  Each push is a normal commit, so you get history, diffs, and review for free.
-- **Clear sync state.** Each session shows **Local only**, **Synced**, or **Modified**, so
-  you know what has not been pushed yet.
+- **Tags.** Group sessions with tags and filter the sidebar by them.
+- **Your storage, per drawing.** Keep a drawing in this browser, commit it to a GitHub repo
+  (history, diffs, and review for free), or save it to Google Drive. A setup wizard walks
+  you through it: connect, pick, done.
+- **Safe sync.** Each session shows **Local only**, **Synced**, **Modified**, or
+  **Conflict**. drawvault never overwrites a newer remote version. It asks whether to keep
+  yours, take theirs, or keep both.
 - **Nothing to host.** It is a static site. Use the hosted copy on GitHub Pages or deploy your
   own fork in one workflow run.
 
@@ -70,31 +72,29 @@ BASE_PATH=/ make build    # output in web/dist
 Any static host works, as long as it serves `.wasm` files as `application/wasm`.
 See [docs/deployment.md](docs/deployment.md).
 
-## Sync with GitHub
+## Where drawings are saved
 
-1. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new)
-   limited to the repository you want to use, with **Repository permissions → Contents: Read and write**.
-   No other permission is needed.
-2. In drawvault, open **GitHub Settings** (the sliders icon in the top bar). Paste the token and
-   the repository (`owner/repo` or its github.com URL). Leave the branch empty to use the repo's
-   default branch. The folder defaults to `diagrams`.
-3. Click **Test Connection**. It checks the token, the repository, the branch, and write access
-   separately, and tells you how to fix whichever check fails. Then click **Save**.
+New sessions live in **this browser**. Click **Save to…** in the header to choose a home
+for a drawing:
 
-| Action | What happens |
-|---|---|
-| **Push to GitHub** | Commits the active session to `<folder>/<title-slug>.excalidraw` with the message `chore(diagram): update <title> via drawvault`. Later pushes update the same path. |
-| **Pull latest** | Replaces the active session with the file on the branch and marks it **Synced**. Only available once a session is linked to a file. Unpushed local edits are replaced. |
-| **GitHub Repository** (sidebar) | Lists `.excalidraw` files in the folder. Click one to import it as a session, or to refresh the session already linked to it. |
+![The Save to… wizard, review step](docs/assets/screenshot-wizard.png)
 
-> [!IMPORTANT]
-> Push sends your version even if someone changed the remote file after you last pulled, so
-> it can overwrite their change. Git history still has their version. Pull before you push
-> when others share the folder. See [docs/github-sync.md](docs/github-sync.md) for the details
-> and other limits.
+| Destination | How you connect | What a save does |
+|---|---|---|
+| **This browser** | Nothing to set up | Saves to IndexedDB on this device |
+| **GitHub** | One-time token: drawvault opens GitHub's token page already filled in, and you pick the repo and paste the token. Then choose repo → branch → folder from lists | Commits `<folder>/<name>.excalidraw` with `chore(diagram): update <title> via drawvault` |
+| **Google Drive** | **Continue with Google**, then Google's folder picker | Creates or updates `<name>.excalidraw` in that folder |
 
-The token is kept in this browser's `localStorage` and is sent only to `api.github.com`.
-Read [docs/privacy.md](docs/privacy.md) before you use drawvault on a shared computer.
+- The **location chip** in the header shows where the drawing lives. Click it to change the
+  location or open the file on GitHub or Drive.
+- **Sync** saves a new version. **Pull latest** fetches the remote one.
+- **Library** in the sidebar lists the drawings in every connected folder, so you can import
+  them with one click.
+- **Storage settings** shows the connected accounts and lets you reconnect or disconnect them.
+
+Details: [GitHub sync](docs/github-sync.md) · [Google Drive](docs/google-drive.md) · [Privacy](docs/privacy.md).
+The GitHub token is kept in this browser's `localStorage`. Google's token is kept in memory
+only.
 
 ## How it works
 
@@ -102,16 +102,19 @@ Read [docs/privacy.md](docs/privacy.md) before you use drawvault on a shared com
 
 ```
 React (web/src)  ──await window.drawvault.*()──▶  Go Wasm engine (cmd/wasm, internal/)
- Sidebar · TopBar · GithubModal · <Excalidraw/>    ├─ internal/session  → localStorage (index, config)
-                ◀── { ok, data, error } ──────     │                    → IndexedDB    (scene JSON)
-                                                   └─ internal/github   → api.github.com (fetch)
+ Sidebar · TopBar · Wizard · <Excalidraw/>    ├─ internal/workspace  sessions × locations × accounts, conflicts
+              ◀── { ok, data, error, code } ──  ├─ internal/session    → localStorage (index) + IndexedDB (scenes)
+                                               ├─ internal/accounts   → GitHub tokens (localStorage), Google token (memory)
+                                               └─ internal/provider   ← internal/github → api.github.com
+                                                                     ← internal/gdrive → googleapis.com
 ```
 
 - **React only renders.** It holds no persistent state. Every read and write goes through
   `window.drawvault`, a set of Promise-returning functions defined in
   [`web/src/types/drawvault.d.ts`](web/src/types/drawvault.d.ts).
-- **Go owns the data.** The engine validates scenes, tracks sync status, and talks to the
-  GitHub Contents API with `net/http`, which compiles to `fetch` under WebAssembly. Each call
+- **Go owns the data.** The engine validates scenes, tracks sync status and conflicts, and
+  talks to GitHub and Google Drive with `net/http`, which compiles to `fetch` under
+  WebAssembly. Both backends implement one `provider.Provider` interface. Each call
   runs in its own goroutine, so the UI thread never blocks.
 - **Storage is split by size.** The small session index and the GitHub settings live in
   `localStorage`. Full scenes, including embedded images, go to IndexedDB, which avoids the
@@ -144,11 +147,11 @@ GitHub Pages. See [CONTRIBUTING.md](CONTRIBUTING.md#commits-and-releases).
 
 ## Roadmap
 
-- Warn before a push overwrites a newer remote version (compare the stored sha first)
-- Files over 1 MB through the Git Blobs API
+- Shared drives in Google Drive
+- Dropbox / OneDrive providers
 - A `drawvault` CLI that reuses `internal/` to sync diagrams from the terminal
 - A TinyGo build for a smaller `.wasm`
-- Optional OAuth device flow instead of a pasted token
+- One-click "Sign in with GitHub" (needs a GitHub App and a small token-exchange worker)
 
 ## Documentation
 
@@ -157,6 +160,7 @@ GitHub Pages. See [CONTRIBUTING.md](CONTRIBUTING.md#commits-and-releases).
 | [Architecture](docs/architecture.md) | Components, data flow, storage layout, design decisions |
 | [Bridge API](docs/bridge-api.md) | Every `window.drawvault` method, its arguments, and its result |
 | [GitHub sync](docs/github-sync.md) | Token setup, file paths, sync states, conflicts, limits |
+| [Google Drive](docs/google-drive.md) | Connecting Drive, permissions, staying signed in, maintainer setup |
 | [Deployment](docs/deployment.md) | GitHub Pages, forks, other static hosts, base paths |
 | [Privacy](docs/privacy.md) | What is stored where, and what leaves your browser |
 | [Contributing](CONTRIBUTING.md) | Setup, checks, commit conventions, releases |

@@ -13,13 +13,19 @@ One-time repository settings:
 2. **Settings → Environments → github-pages:** allow deployments from `main` and from tags
    matching `v*`. The release workflow deploys from the tag it creates.
 
+If the **pages** job of a release run fails, don't use **Re-run failed jobs**. The re-run
+uploads a second build artifact, and the deploy step then refuses to pick between the two.
+Run **Deploy Pages** with the release tag instead.
+
 ## GitHub Pages on your fork
 
 1. Fork the repo and set **Pages → Source: GitHub Actions** as above.
 2. If the fork is not named `drawvault`, update `BASE_PATH` in `.github/workflows/release.yml`,
    `.github/workflows/pages.yml`, and `.goreleaser.yaml` to `/<your-repo-name>/`. For a user or org site (`<you>.github.io`),
    use `/`.
-3. Merge a `feat:` or `fix:` commit to `main`, or run **Actions → Release → Run workflow** with a version such as `v0.1.0`.
+3. Optional: set the Google Drive variables (see [google-drive.md](google-drive.md#for-maintainers-and-forks)).
+   Without them, Drive shows as *Not configured*.
+4. Merge a `feat:` or `fix:` commit to `main`, or run **Actions → Release → Run workflow** with a version such as `v0.1.0`.
    This creates a release and deploys it to Pages.
 
 ## Any other static host

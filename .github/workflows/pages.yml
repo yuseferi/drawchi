@@ -15,6 +15,13 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+# Public Google OAuth client ID, Picker API key and app ID (repo variables), inlined
+# into the web bundle at build time. Forks set their own or leave them empty.
+env:
+  VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+  VITE_GOOGLE_API_KEY: ${{ vars.VITE_GOOGLE_API_KEY }}
+  VITE_GOOGLE_APP_ID: ${{ vars.VITE_GOOGLE_APP_ID }}
+
 jobs:
   pages:
     runs-on: ubuntu-latest

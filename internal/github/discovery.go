@@ -1,6 +1,7 @@
 package github
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -11,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yuseferi/drawvault/internal/session"
+	"github.com/yuseferi/drawvault/internal/provider"
 )
 
 type RepoOption struct {
@@ -38,7 +39,7 @@ type discoveryEntry struct {
 	value   any
 }
 
-func cacheKey(kind string, cfg session.Config) discoveryKey {
+func cacheKey(kind string, cfg config) discoveryKey {
 	return discoveryKey{token: sha256.Sum256([]byte(cfg.Token)), kind: kind, owner: strings.ToLower(cfg.Owner), repo: strings.ToLower(cfg.Repo), branch: cfg.Branch}
 }
 
@@ -76,7 +77,7 @@ func (c *Client) cacheSet(key discoveryKey, value any) {
 	c.cache[key] = discoveryEntry{expires: now.Add(time.Minute), value: value}
 }
 
-func (c *Client) clearDiscoveryCache(cfg session.Config) {
+func (c *Client) clearDiscoveryCache(cfg config) {
 	c.cacheMu.Lock()
 	defer c.cacheMu.Unlock()
 	for key := range c.cache {
@@ -86,12 +87,12 @@ func (c *Client) clearDiscoveryCache(cfg session.Config) {
 	}
 }
 
-func validateDiscoveryConfig(cfg session.Config, needsRepo bool) error {
+func validateDiscoveryConfig(cfg config, needsRepo bool) error {
 	if cfg.Token == "" {
-		return errors.New("GitHub token is required")
+		return fmt.Errorf("GitHub token is required: %w", provider.ErrAuthRequired)
 	}
 	if needsRepo && (cfg.Owner == "" || cfg.Repo == "") {
-		return errors.New("GitHub owner and repository are required")
+		return fmt.Errorf("GitHub owner and repository are required: %w", provider.ErrInvalidInput)
 	}
 	return nil
 }
@@ -181,8 +182,8 @@ func (c *Client) nextEndpoint(current string, headers http.Header) (string, erro
 	return "", nil
 }
 
-func (c *Client) ListRepos(token string) ([]RepoOption, error) {
-	cfg := session.NormalizeConfig(session.Config{Token: token})
+func (c *Client) ListRepos(ctx context.Context, token string) ([]RepoOption, error) {
+	cfg := normalizeConfig(config{Token: token})
 	if err := validateDiscoveryConfig(cfg, false); err != nil {
 		return nil, err
 	}
@@ -206,7 +207,7 @@ func (c *Client) ListRepos(token string) ([]RepoOption, error) {
 			} `json:"permissions"`
 			PushedAt string `json:"pushed_at"`
 		}
-		_, headers, err := c.requestWithHeaders(cfg, http.MethodGet, endpoint, nil, &items)
+		_, headers, err := c.requestWithHeaders(ctx, cfg, http.MethodGet, endpoint, nil, &items)
 		if err != nil {
 			return nil, err
 		}
@@ -225,8 +226,8 @@ func (c *Client) ListRepos(token string) ([]RepoOption, error) {
 	return append([]RepoOption{}, results...), nil
 }
 
-func (c *Client) ListBranches(input session.Config) ([]string, error) {
-	cfg := session.NormalizeConfig(input)
+func (c *Client) ListBranches(ctx context.Context, token, owner, repoName string) ([]string, error) {
+	cfg := normalizeConfig(config{Token: token, Owner: owner, Repo: repoName})
 	if err := validateDiscoveryConfig(cfg, true); err != nil {
 		return nil, err
 	}
@@ -235,7 +236,7 @@ func (c *Client) ListBranches(input session.Config) ([]string, error) {
 	if cached, ok := c.cacheGet(key); ok {
 		return append([]string{}, cached.([]string)...), nil
 	}
-	repo, err := c.getRepository(cfg)
+	repo, err := c.getRepository(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +246,7 @@ func (c *Client) ListBranches(input session.Config) ([]string, error) {
 		var items []struct {
 			Name string `json:"name"`
 		}
-		status, headers, err := c.requestWithHeaders(cfg, http.MethodGet, endpoint, nil, &items)
+		status, headers, err := c.requestWithHeaders(ctx, cfg, http.MethodGet, endpoint, nil, &items)
 		if status == http.StatusConflict {
 			c.cacheSet(key, results)
 			return results, nil
@@ -273,8 +274,8 @@ func (c *Client) ListBranches(input session.Config) ([]string, error) {
 	return append([]string{}, results...), nil
 }
 
-func (c *Client) ListFolders(input session.Config) ([]FolderOption, error) {
-	cfg := session.NormalizeConfig(input)
+func (c *Client) ListFolders(ctx context.Context, token, owner, repo, branch string) ([]FolderOption, error) {
+	cfg := normalizeConfig(config{Token: token, Owner: owner, Repo: repo, Branch: branch})
 	if err := validateDiscoveryConfig(cfg, true); err != nil {
 		return nil, err
 	}
@@ -283,7 +284,7 @@ func (c *Client) ListFolders(input session.Config) ([]FolderOption, error) {
 		return append([]FolderOption{}, cached.([]FolderOption)...), nil
 	}
 	var err error
-	cfg, err = c.resolveBranch(cfg)
+	cfg, err = c.resolveBranch(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -293,14 +294,14 @@ func (c *Client) ListFolders(input session.Config) ([]FolderOption, error) {
 			Type string `json:"type"`
 		} `json:"tree"`
 	}
-	_, err = c.request(cfg, http.MethodGet, repoPath(cfg)+"/git/trees/"+url.PathEscape(cfg.Branch)+"?recursive=1", nil, &tree)
+	_, err = c.request(ctx, cfg, http.MethodGet, repoPath(cfg)+"/git/trees/"+url.PathEscape(cfg.Branch)+"?recursive=1", nil, &tree)
 	if isEmptyRepo(err) {
 		results := []FolderOption{}
 		c.cacheSet(key, results)
 		return results, nil
 	}
 	if err != nil {
-		return nil, c.withDefaultBranch(cfg, err)
+		return nil, c.withDefaultBranch(ctx, cfg, err)
 	}
 	counts := map[string]int{"": 0}
 	for _, item := range tree.Tree {

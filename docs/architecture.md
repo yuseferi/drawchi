@@ -17,18 +17,22 @@ it, calls to `api.github.com`.
 drawvault/
 ├── cmd/wasm/main.go             # Wasm entrypoint: registers window.drawvault
 ├── internal/
-│   ├── session/
-│   │   ├── manager.go           # session CRUD, validation, sync status, GitHub config
+│   ├── workspace/               # orchestration: sessions × locations × accounts, sync, conflicts, migration, settings
+│   ├── session/                 # session CRUD, validation, tags, locations, sync status
 │   │   ├── memory.go            # in-memory KV/BlobStore (host tests)
 │   │   └── storage_js.go        # localStorage + IndexedDB adapters (js && wasm only)
-│   └── github/sync.go           # GitHub Contents API client: test, list, pull, push
+│   ├── accounts/                # connected GitHub/Google accounts; GitHub tokens persisted, Google tokens in memory
+│   ├── provider/provider.go     # storage-provider interface + classified errors + ConflictError
+│   ├── github/                  # provider: Contents/Blobs API; repo/branch/folder pickers; connection checks
+│   └── gdrive/                  # provider: Drive v3 REST (drive.file scope)
 ├── web/
 │   ├── public/                  # drawvault.wasm + wasm_exec.js are generated here
 │   └── src/
 │       ├── App.tsx              # workspace state machine, debounced saves, actions
 │       ├── hooks/useGoWasm.ts   # loads wasm_exec.js and the engine, waits for the bridge
 │       ├── types/drawvault.d.ts  # the bridge contract
-│       └── components/          # Sidebar, TopBar, GithubModal
+│       ├── google.ts            # lazy-loads Google Identity Services + Picker
+│       └── components/          # Sidebar, TopBar, StorageWizard, StorageSettings, Combobox
 ├── scripts/next-version.sh      # Conventional Commits → next semver
 ├── .github/workflows/           # CI, PR-title check, release + Pages deploy
 └── Makefile
@@ -79,7 +83,8 @@ conversion trivial and lets Go normalize defaults (`main`, `diagrams`) in one pl
 | What | Where | Key |
 |---|---|---|
 | Session index (array of `SessionMeta`) | `localStorage` | `goexcali_sessions_index` |
-| GitHub settings, including the token | `localStorage` | `goexcali_github_config` |
+| Connected accounts (GitHub tokens included; Google tokens never) | `localStorage` | `goexcali_accounts` |
+| Settings (default location) | `localStorage` | `goexcali_settings` |
 | Last active session id (UI only) | `localStorage` | `goexcali_active_session` |
 | Full scene JSON per session | IndexedDB `goexcali` → store `scenes` | `goexcali_session_<id>` |
 
@@ -100,40 +105,80 @@ and waits on it. `memory.go` implements the same interfaces with maps for tests.
 `sync.Mutex` in the manager serializes index read-modify-write cycles, because several
 bridge calls can be in flight at once.
 
-## Sessions and sync status
+## Sessions, locations, and sync status
+
+Every session has a `location`: `browser`, a GitHub file (`owner/repo@branch:path`), or a
+Google Drive file (`fileId` in `folderId`). The location also stores `rev`, the last remote
+revision seen: the blob sha on GitHub, or the file `version` on Drive.
 
 ```
-          createSession                pushToGitHub / pullFromGitHub
-  (none) ──────────────▶ local ─────────────────────────────▶ synced
-                                                               │  ▲
-                                         saveSession (changed) │  │ push / pull
-                                                               ▼  │
-                                                             modified
+         createSession            setLocation                 syncSession push (rev matches)
+ (none) ─────────────▶ local ──────────────────▶ local ─────────────────────────────▶ synced
+                                                                                      │  ▲
+                                                               saveSession (changed)  │  │ push / pull
+                                                                                      ▼  │
+                                           remote rev ≠ location.rev on push  ◀── modified
+                                                        │
+                                                        ▼
+                                                    conflict ── resolveConflict(keepMine | takeTheirs | saveCopy) ──▶ synced
 ```
 
-- `local`: never pushed or pulled (`githubSha` is empty).
-- `synced`: the stored scene matches the blob at `githubSha`.
-- `modified`: saved locally after the last sync.
+### Providers and conflict detection
+
+`internal/provider` defines one interface: `Read`, `Write(…, baseRev, force)`, and `List`.
+`internal/github` and `internal/gdrive` implement it. `Write` is a compare-and-swap:
+
+- **GitHub** sends `sha = baseRev` in the Contents API `PUT`. A 409 or 422 means the file
+  moved, so drawvault re-reads it and returns a `ConflictError`. A first write (empty
+  `baseRev`) checks that the path doesn't exist yet.
+- **Drive** reads the file's `version` and compares it with `baseRev` before the media
+  `PATCH`. A first write checks for a file with the same name in the folder.
+
+`force` (Keep mine) skips the comparison. The workspace turns a `ConflictError` into
+`syncStatus: "conflict"` and a `SyncResult.conflict` for the UI. Nothing is written until
+the user chooses.
+
+GitHub API responses are cacheable for 60 seconds, so every `GET` sends a never-matching
+`If-None-Match` header. That puts the browser's fetch into `no-store` mode; otherwise a
+stale cached sha would turn writes into false conflicts.
+
+### Accounts
+
+`internal/accounts` stores connected accounts. GitHub tokens are persisted, so a reload
+keeps you connected. Google access tokens come from Google Identity Services in the UI via
+`setGoogleToken`, live only in memory, and expire after about an hour. A Drive call without
+a live token returns `code: "auth_required"`, and the UI shows **Reconnect Google Drive**.
+
+### Migration
+
+On startup the workspace migrates v0.4 data once:
+
+- `goexcali_github_config` becomes a GitHub account plus a default location.
+- Sessions with `githubPath` become GitHub locations.
+- All other sessions become `browser` locations.
 
 `saveSession` rejects anything that is not JSON with `"type": "excalidraw"`. The canvas
 calls it through an 800 ms debounce using Excalidraw's `serializeAsJSON(..., "local")`.
 Pending saves are flushed before switching sessions, pushing, or exporting, so no edit is
 lost to the debounce window.
 
-## GitHub client
+## Provider clients
 
-`internal/github` is a thin client over the [Contents API](https://docs.github.com/en/rest/repos/contents).
-It takes an injectable base URL and `*http.Client`, so tests run against `httptest.Server`.
-Behavior, paths, and limits are described in [github-sync.md](github-sync.md).
+Both clients take an injectable base URL and `*http.Client`, so the tests run against
+`httptest.Server`. User-facing behavior is described in [github-sync.md](github-sync.md) and
+[google-drive.md](google-drive.md).
 
 ## Design decisions
 
 - **Go owns state, React renders.** This keeps the engine reusable: a future `drawvault`
-  CLI can import `internal/session` and `internal/github` with a filesystem-backed `KV`.
+  CLI can import `internal/workspace` and the providers with a filesystem-backed `KV`.
 - **Results, not rejections.** One envelope type makes error handling uniform and keeps
   Go `error` values out of JavaScript exception semantics.
 - **Standard Go, not TinyGo (for now).** The standard toolchain supports `net/http` and
   `encoding/json` fully. The cost is a large binary of about 10 MB, or about 2.9 MB gzipped,
   which a browser caches after the first visit. A TinyGo target is on the roadmap.
-- **Contents API, not the Git Data API.** One request to read and one to write is enough
-  for diagrams under 1 MB, and each push produces a readable commit.
+- **Contents API, with Blobs for large files.** One request to read and one to write, and
+  each save produces a readable commit. Files over 1 MB are read through the Git Blobs API.
+- **Pasted GitHub token, Google OAuth popup.** GitHub OAuth needs a server-side secret, so
+  GitHub uses a fine-grained token created from a pre-filled link. Google Identity Services
+  works entirely in the browser, so Drive gets a real sign-in.

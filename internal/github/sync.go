@@ -2,8 +2,10 @@ package github
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,40 +13,61 @@ import (
 	"path"
 	"strings"
 	"sync"
-	"unicode"
 
-	"github.com/yuseferi/drawvault/internal/session"
+	"github.com/yuseferi/drawvault/internal/provider"
 )
 
 type Client struct {
 	BaseURL    string
 	HTTPClient *http.Client
-	Sessions   *session.Manager
 	cacheMu    sync.Mutex
 	cache      map[discoveryKey]discoveryEntry
 }
 
-func NewClient(baseURL string, httpClient *http.Client, sessions *session.Manager) *Client {
+var _ provider.Provider = (*Client)(nil)
+
+func New(baseURL string, hc *http.Client) *Client {
 	if baseURL == "" {
 		baseURL = "https://api.github.com"
 	}
-	if httpClient == nil {
-		httpClient = http.DefaultClient
+	if hc == nil {
+		hc = http.DefaultClient
 	}
-	return &Client{BaseURL: strings.TrimRight(baseURL, "/"), HTTPClient: httpClient, Sessions: sessions}
+	return &Client{BaseURL: strings.TrimRight(baseURL, "/"), HTTPClient: hc}
 }
 
-type RemoteFile struct {
-	Name    string `json:"name"`
-	Path    string `json:"path"`
-	Sha     string `json:"sha"`
-	Size    int64  `json:"size"`
-	HTMLURL string `json:"htmlUrl"`
+func (c *Client) Kind() string { return "github" }
+
+type config struct{ Token, Owner, Repo, Branch string }
+
+func normalizeConfig(c config) config {
+	c.Token, c.Owner, c.Repo, c.Branch = strings.TrimSpace(c.Token), strings.TrimSpace(c.Owner), strings.TrimSuffix(strings.TrimSpace(c.Repo), ".git"), strings.TrimSpace(c.Branch)
+	return c
 }
 
-type PushResult struct {
-	Sha       string `json:"sha"`
-	CommitURL string `json:"commitUrl"`
+// ParseRepoRef accepts a GitHub owner/repo, HTTPS URL, or SSH clone URL.
+func ParseRepoRef(s string) (owner, repo string, ok bool) {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "git@github.com:") {
+		s = strings.TrimPrefix(s, "git@github.com:")
+	} else if strings.Contains(s, "://") {
+		u, err := url.Parse(s)
+		if err != nil || u.Scheme != "https" || !strings.EqualFold(u.Host, "github.com") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return "", "", false
+		}
+		s = u.Path
+	} else if strings.ContainsAny(s, "@:") {
+		return "", "", false
+	}
+	parts := strings.Split(strings.Trim(s, "/"), "/")
+	if len(parts) != 2 {
+		return "", "", false
+	}
+	owner, repo = parts[0], strings.TrimSuffix(parts[1], ".git")
+	if owner == "" || repo == "" || owner == "." || owner == ".." || repo == "." || repo == ".." || strings.ContainsAny(owner+repo, "?# \t\r\n") {
+		return "", "", false
+	}
+	return owner, repo, true
 }
 
 type content struct {
@@ -65,17 +88,16 @@ func escapedPath(p string) string {
 	}
 	return strings.Join(parts, "/")
 }
-
-func repoPath(c session.Config) string {
-	return "/repos/" + url.PathEscape(c.Owner) + "/" + url.PathEscape(c.Repo)
+func repoPath(cfg config) string {
+	return "/repos/" + url.PathEscape(cfg.Owner) + "/" + url.PathEscape(cfg.Repo)
 }
 
-func (c *Client) request(cfg session.Config, method, endpoint string, body any, out any) (int, error) {
-	status, _, err := c.requestWithHeaders(cfg, method, endpoint, body, out)
+func (c *Client) request(ctx context.Context, cfg config, method, endpoint string, body, out any) (int, error) {
+	status, _, err := c.requestWithHeaders(ctx, cfg, method, endpoint, body, out)
 	return status, err
 }
 
-func (c *Client) requestWithHeaders(cfg session.Config, method, endpoint string, body any, out any) (int, http.Header, error) {
+func (c *Client) requestWithHeaders(ctx context.Context, cfg config, method, endpoint string, body, out any) (int, http.Header, error) {
 	var reader io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -84,13 +106,20 @@ func (c *Client) requestWithHeaders(cfg session.Config, method, endpoint string,
 		}
 		reader = bytes.NewReader(b)
 	}
-	req, err := http.NewRequest(method, c.BaseURL+endpoint, reader)
+	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+endpoint, reader)
 	if err != nil {
 		return 0, nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+cfg.Token)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	if method == http.MethodGet {
+		// GitHub responses are cacheable for 60s, so the browser's fetch cache can hand
+		// back a stale sha and turn every write into a false conflict. Per the Fetch spec,
+		// a conditional header switches the request to cache mode "no-store" (Cache-Control
+		// itself isn't allowed by GitHub's CORS policy). The value never matches an ETag.
+		req.Header.Set("If-None-Match", `"drawvault-bypass-cache"`)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -102,9 +131,26 @@ func (c *Client) requestWithHeaders(cfg session.Config, method, endpoint string,
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		var payload struct {
-			Message string `json:"message"`
+			Message string            `json:"message"`
+			Errors  []json.RawMessage `json:"errors"`
 		}
 		_ = json.Unmarshal(b, &payload)
+		for _, detail := range payload.Errors {
+			var text string
+			if json.Unmarshal(detail, &text) != nil {
+				var item struct {
+					Message string `json:"message"`
+				}
+				_ = json.Unmarshal(detail, &item)
+				text = item.Message
+			}
+			if text != "" {
+				if payload.Message != "" {
+					payload.Message += "; "
+				}
+				payload.Message += text
+			}
+		}
 		if payload.Message == "" {
 			payload.Message = strings.TrimSpace(string(b))
 		}
@@ -118,218 +164,198 @@ func (c *Client) requestWithHeaders(cfg session.Config, method, endpoint string,
 	return resp.StatusCode, resp.Header, nil
 }
 
-func (c *Client) ListRemoteFiles(cfg session.Config) ([]RemoteFile, error) {
-	cfg = session.NormalizeConfig(cfg)
-	var err error
-	cfg, err = c.resolveBranch(cfg)
-	if err != nil {
-		return nil, err
-	}
-	var contents []content
-	status, err := c.request(cfg, http.MethodGet, repoPath(cfg)+"/contents/"+escapedPath(cfg.Directory)+"?ref="+url.QueryEscape(cfg.Branch), nil, &contents)
-	if isEmptyRepo(err) {
-		return []RemoteFile{}, nil
-	}
-	if status == http.StatusNotFound && !isBranchError(err) {
-		if _, repoErr := c.getRepository(cfg); repoErr != nil {
-			return nil, repoErr
-		}
-		return []RemoteFile{}, nil
-	}
-	if err != nil {
-		return nil, c.withDefaultBranch(cfg, err)
-	}
-	files := []RemoteFile{}
-	for _, f := range contents {
-		if f.Type == "file" && strings.HasSuffix(f.Name, ".excalidraw") {
-			files = append(files, RemoteFile{Name: f.Name, Path: f.Path, Sha: f.Sha, Size: f.Size, HTMLURL: f.HTMLURL})
-		}
-	}
-	return files, nil
+func locationConfig(cred provider.Credentials, loc provider.Location) (config, error) {
+	cfg := normalizeConfig(config{Token: cred.Token, Owner: loc.Owner, Repo: loc.Repo, Branch: loc.Branch})
+	return cfg, validateDiscoveryConfig(cfg, true)
 }
 
-func (c *Client) Pull(cfg session.Config, remotePath string) (session.Session, error) {
-	cfg = session.NormalizeConfig(cfg)
-	var err error
-	cfg, err = c.resolveBranch(cfg)
-	if err != nil {
-		return session.Session{}, err
+func (c *Client) User(ctx context.Context, token string) (login, name, avatarURL string, err error) {
+	cfg := normalizeConfig(config{Token: token})
+	if err = validateDiscoveryConfig(cfg, false); err != nil {
+		return
 	}
-	var f content
-	status, err := c.request(cfg, http.MethodGet, repoPath(cfg)+"/contents/"+escapedPath(remotePath)+"?ref="+url.QueryEscape(cfg.Branch), nil, &f)
-	if err != nil {
-		if status == http.StatusNotFound && !isBranchError(err) && !isEmptyRepo(err) {
-			if _, repoErr := c.getRepository(cfg); repoErr != nil {
-				return session.Session{}, repoErr
-			}
-		}
-		return session.Session{}, c.withDefaultBranch(cfg, err)
+	var user struct {
+		Login     string `json:"login"`
+		Name      string `json:"name"`
+		AvatarURL string `json:"avatar_url"`
 	}
-	if f.Encoding != "base64" {
-		return session.Session{}, fmt.Errorf("unsupported GitHub content encoding %q", f.Encoding)
+	_, err = c.request(ctx, cfg, http.MethodGet, "/user", nil, &user)
+	if err == nil && user.Login == "" {
+		err = errors.New("GitHub returned no login")
 	}
-	decoded, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(strings.ReplaceAll(f.Content, "\n", ""), "\r", ""))
-	if err != nil {
-		return session.Session{}, fmt.Errorf("decode GitHub content: %w", err)
-	}
-	var doc map[string]json.RawMessage
-	if err := json.Unmarshal(decoded, &doc); err != nil {
-		return session.Session{}, fmt.Errorf("decode remote scene: %w", err)
-	}
-	tags := []string{}
-	// Prefer the new tags, falling back to legacy tags when they are absent.
-	for _, key := range []string{"drawvault", "goexcali"} {
-		raw, ok := doc[key]
-		if !ok {
-			continue
-		}
-		var metadata map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &metadata); err != nil || metadata == nil {
-			return session.Session{}, fmt.Errorf("invalid %s metadata", key)
-		}
-		if rawTags, ok := metadata["tags"]; ok {
-			if len(rawTags) == 0 || rawTags[0] != '[' {
-				return session.Session{}, fmt.Errorf("invalid %s tags: expected an array of strings", key)
-			}
-			if err := json.Unmarshal(rawTags, &tags); err != nil {
-				return session.Session{}, fmt.Errorf("invalid %s tags: %w", key, err)
-			}
-			break
-		}
-	}
-	title := strings.TrimSuffix(path.Base(remotePath), ".excalidraw")
-	return c.Sessions.UpsertRemote(remotePath, f.Sha, title, string(decoded), tags)
+	return user.Login, user.Name, user.AvatarURL, err
 }
 
-func sceneWithTags(scene string, tags []string) (string, error) {
-	var doc map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(scene), &doc); err != nil {
-		return "", fmt.Errorf("decode scene: %w", err)
+func contentsEndpoint(cfg config, p string) string {
+	return repoPath(cfg) + "/contents/" + escapedPath(strings.Trim(p, "/"))
+}
+func getEndpoint(cfg config, p string) string {
+	return contentsEndpoint(cfg, p) + "?ref=" + url.QueryEscape(cfg.Branch)
+}
+func resolvedLocation(loc provider.Location, cfg config, file content) provider.Location {
+	loc.Provider, loc.Owner, loc.Repo, loc.Branch = "github", cfg.Owner, cfg.Repo, cfg.Branch
+	loc.Name, loc.Rev, loc.WebURL = path.Base(loc.Path), file.Sha, file.HTMLURL
+	return loc
+}
+
+func (c *Client) Read(ctx context.Context, cred provider.Credentials, loc provider.Location) (provider.File, error) {
+	cfg, err := locationConfig(cred, loc)
+	if err != nil {
+		return provider.File{}, err
 	}
-	if doc == nil {
-		return "", fmt.Errorf("scene must be an object")
+	cfg, err = c.resolveBranch(ctx, cfg)
+	if err != nil {
+		return provider.File{}, err
 	}
-	// Remove stale legacy tags so clearing tags cannot resurrect them on the next pull.
-	// Preserve unrelated legacy metadata and unrecognized values.
-	if raw, ok := doc["goexcali"]; ok {
-		var legacy map[string]json.RawMessage
-		if json.Unmarshal(raw, &legacy) == nil && legacy != nil {
-			delete(legacy, "tags")
-			if len(legacy) == 0 {
-				delete(doc, "goexcali")
-			} else {
-				encoded, err := json.Marshal(legacy)
-				if err != nil {
-					return "", err
-				}
-				doc["goexcali"] = encoded
-			}
+	var file content
+	_, err = c.request(ctx, cfg, http.MethodGet, getEndpoint(cfg, loc.Path), nil, &file)
+	if err != nil {
+		if isEmptyRepo(err) {
+			return provider.File{}, fmt.Errorf("file not found in empty repository: %w", provider.ErrNotFound)
 		}
+		return provider.File{}, c.withDefaultBranch(ctx, cfg, err)
 	}
-	metadata := map[string]json.RawMessage{}
-	if raw, ok := doc["drawvault"]; ok {
-		if err := json.Unmarshal(raw, &metadata); err != nil || metadata == nil {
-			metadata = map[string]json.RawMessage{}
+	if file.Encoding == "none" {
+		if file.Sha == "" {
+			return provider.File{}, errors.New("GitHub response missing file sha")
 		}
-	}
-	if len(tags) > 0 {
-		encodedTags, err := json.Marshal(tags)
+		var blob content
+		_, err = c.request(ctx, cfg, http.MethodGet, repoPath(cfg)+"/git/blobs/"+url.PathEscape(file.Sha), nil, &blob)
 		if err != nil {
-			return "", err
+			return provider.File{}, err
 		}
-		metadata["tags"] = encodedTags
-	} else {
-		delete(metadata, "tags")
+		file.Encoding, file.Content = blob.Encoding, blob.Content
 	}
-	if len(metadata) > 0 {
-		encodedMetadata, err := json.Marshal(metadata)
-		if err != nil {
-			return "", err
-		}
-		doc["drawvault"] = encodedMetadata
-	} else {
-		delete(doc, "drawvault")
+	if file.Encoding != "base64" {
+		return provider.File{}, fmt.Errorf("unsupported GitHub content encoding %q", file.Encoding)
 	}
-	b, err := json.Marshal(doc)
-	return string(b), err
+	data, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(strings.ReplaceAll(file.Content, "\n", ""), "\r", ""))
+	if err != nil {
+		return provider.File{}, fmt.Errorf("decode GitHub content: %w", err)
+	}
+	return provider.File{Data: data, Location: resolvedLocation(loc, cfg, file)}, nil
 }
 
-func slug(title string) string {
-	var b strings.Builder
-	sep := false
-	for _, r := range strings.ToLower(title) {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			if sep && b.Len() > 0 {
-				b.WriteByte('-')
+func (c *Client) conflict(ctx context.Context, cfg config, p string, f content) *provider.ConflictError {
+	result := &provider.ConflictError{RemoteRev: f.Sha, RemoteWebURL: f.HTMLURL}
+	if f.Sha != "" {
+		var commits []struct {
+			Commit struct {
+				Committer struct {
+					Date string `json:"date"`
+				} `json:"committer"`
+			} `json:"commit"`
+		}
+		q := url.Values{"path": {p}, "sha": {cfg.Branch}, "per_page": {"1"}}
+		if _, err := c.request(ctx, cfg, http.MethodGet, repoPath(cfg)+"/commits?"+q.Encode(), nil, &commits); err == nil && len(commits) > 0 {
+			result.RemoteModifiedAt = commits[0].Commit.Committer.Date
+		}
+	}
+	return result
+}
+
+func (c *Client) Write(ctx context.Context, cred provider.Credentials, loc provider.Location, data []byte, baseRev string, force bool, message string) (provider.WriteResult, error) {
+	cfg, err := locationConfig(cred, loc)
+	if err != nil {
+		return provider.WriteResult{}, err
+	}
+	cfg, err = c.resolveBranch(ctx, cfg)
+	if err != nil {
+		return provider.WriteResult{}, err
+	}
+	sha := baseRev
+	if force || baseRev == "" {
+		var current content
+		status, readErr := c.request(ctx, cfg, http.MethodGet, getEndpoint(cfg, loc.Path), nil, &current)
+		if readErr != nil && !(status == http.StatusNotFound && !isBranchError(readErr)) && !isEmptyRepo(readErr) {
+			return provider.WriteResult{}, c.withDefaultBranch(ctx, cfg, readErr)
+		}
+		if readErr == nil {
+			if current.Sha == "" {
+				return provider.WriteResult{}, errors.New("GitHub response missing file sha")
 			}
-			b.WriteRune(r)
-			sep = false
+			if !force {
+				return provider.WriteResult{}, c.conflict(ctx, cfg, loc.Path, current)
+			}
+			sha = current.Sha
 		} else {
-			sep = true
+			sha = ""
 		}
-	}
-	if b.Len() == 0 {
-		return "untitled"
-	}
-	return b.String()
-}
-
-func (c *Client) Push(cfg session.Config, id string) (PushResult, error) {
-	cfg = session.NormalizeConfig(cfg)
-	s, err := c.Sessions.Load(id)
-	if err != nil {
-		return PushResult{}, err
-	}
-	cfg, err = c.resolveBranch(cfg)
-	if err != nil {
-		return PushResult{}, err
-	}
-	remotePath := s.GithubPath
-	if remotePath == "" {
-		remotePath = path.Join(cfg.Directory, slug(s.Title)+".excalidraw")
-	}
-	endpoint := repoPath(cfg) + "/contents/" + escapedPath(remotePath)
-	var existing content
-	status, err := c.request(cfg, http.MethodGet, endpoint+"?ref="+url.QueryEscape(cfg.Branch), nil, &existing)
-	if err != nil && !(status == http.StatusNotFound && !isBranchError(err)) && !isEmptyRepo(err) {
-		return PushResult{}, c.withDefaultBranch(cfg, err)
-	}
-	if err != nil && status == http.StatusNotFound && !isEmptyRepo(err) {
-		if _, repoErr := c.getRepository(cfg); repoErr != nil {
-			return PushResult{}, repoErr
-		}
-	}
-	if err == nil && existing.Sha == "" {
-		return PushResult{}, fmt.Errorf("GitHub response missing file sha")
-	}
-	pushedScene, err := sceneWithTags(s.SceneJSON, s.Tags)
-	if err != nil {
-		return PushResult{}, err
 	}
 	body := struct {
 		Message string `json:"message"`
 		Content string `json:"content"`
 		Branch  string `json:"branch"`
 		Sha     string `json:"sha,omitempty"`
-	}{"chore(diagram): update " + s.Title + " via drawvault", base64.StdEncoding.EncodeToString([]byte(pushedScene)), cfg.Branch, existing.Sha}
+	}{message, base64.StdEncoding.EncodeToString(data), cfg.Branch, sha}
 	var response struct {
-		Content struct {
-			Sha string `json:"sha"`
-		} `json:"content"`
-		Commit struct {
+		Content content `json:"content"`
+		Commit  struct {
 			HTMLURL string `json:"html_url"`
 		} `json:"commit"`
 	}
-	_, err = c.request(cfg, http.MethodPut, endpoint, body, &response)
+	status, err := c.request(ctx, cfg, http.MethodPut, contentsEndpoint(cfg, loc.Path), body, &response)
 	if err != nil {
-		return PushResult{}, c.withDefaultBranch(cfg, err)
+		var apiErr *apiError
+		stale := status == http.StatusConflict && !isEmptyRepo(err)
+		if status == http.StatusUnprocessableEntity && errors.As(err, &apiErr) {
+			msg := strings.ToLower(apiErr.message)
+			stale = strings.Contains(msg, "does not match") || strings.Contains(msg, "sha") && (strings.Contains(msg, "match") || strings.Contains(msg, "supplied"))
+		}
+		if stale {
+			var current content
+			readStatus, readErr := c.request(ctx, cfg, http.MethodGet, getEndpoint(cfg, loc.Path), nil, &current)
+			if readErr == nil {
+				return provider.WriteResult{}, c.conflict(ctx, cfg, loc.Path, current)
+			}
+			if readStatus == http.StatusNotFound && !isBranchError(readErr) {
+				return provider.WriteResult{}, c.conflict(ctx, cfg, loc.Path, content{})
+			}
+			return provider.WriteResult{}, readErr
+		}
+		return provider.WriteResult{}, c.withDefaultBranch(ctx, cfg, err)
 	}
 	if response.Content.Sha == "" {
-		return PushResult{}, fmt.Errorf("GitHub response missing content sha")
+		return provider.WriteResult{}, errors.New("GitHub response missing content sha")
 	}
 	c.clearDiscoveryCache(cfg)
-	if err := c.Sessions.MarkPushed(id, remotePath, response.Content.Sha, s.SceneJSON, s.Tags); err != nil {
-		return PushResult{}, err
+	return provider.WriteResult{Location: resolvedLocation(loc, cfg, response.Content), CommitURL: response.Commit.HTMLURL}, nil
+}
+
+func (c *Client) List(ctx context.Context, cred provider.Credentials, folder provider.Location) ([]provider.Entry, error) {
+	cfg, err := locationConfig(cred, folder)
+	if err != nil {
+		return nil, err
 	}
-	return PushResult{Sha: response.Content.Sha, CommitURL: response.Commit.HTMLURL}, nil
+	cfg, err = c.resolveBranch(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	var contents []content
+	status, err := c.request(ctx, cfg, http.MethodGet, getEndpoint(cfg, folder.Path), nil, &contents)
+	if isEmptyRepo(err) {
+		return []provider.Entry{}, nil
+	}
+	if status == http.StatusNotFound && !isBranchError(err) {
+		if _, repoErr := c.getRepository(ctx, cfg); repoErr != nil {
+			return nil, repoErr
+		}
+		return []provider.Entry{}, nil
+	}
+	if err != nil {
+		return nil, c.withDefaultBranch(ctx, cfg, err)
+	}
+	entries := []provider.Entry{}
+	for _, f := range contents {
+		if f.Type != "file" || !strings.HasSuffix(f.Name, ".excalidraw") {
+			continue
+		}
+		loc := folder
+		loc.Path = f.Path
+		if loc.Path == "" {
+			loc.Path = path.Join(folder.Path, f.Name)
+		}
+		entries = append(entries, provider.Entry{Name: f.Name, Location: resolvedLocation(loc, cfg, f), Size: f.Size})
+	}
+	return entries, nil
 }

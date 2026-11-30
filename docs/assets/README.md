@@ -35,3 +35,5 @@ npm --prefix scripts/assets run screenshot
 ```
 
 The screenshot script launches a fresh headless Chrome context, seeds five tagged sessions through the `window.drawvault` Go bridge, reloads and captures at 1440 × 900 with device scale factor 2. The GitHub settings screenshot uses an explicitly fake token and mocked connection responses; its passing checklist is illustrative, not a live connection. It does not access your regular browser profile or send the token to GitHub. Set `CHROME_PATH` to use another Chrome installation, or `DRAWVAULT_URL` to use a different preview URL. PNGs are palette-compressed by Sharp; fonts and rendering can vary slightly across systems. Stop the preview server after capture.
+
+| `screenshot-wizard.png` | 1440×900 | Save to… wizard, review step (captured from the e2e walkthrough) |

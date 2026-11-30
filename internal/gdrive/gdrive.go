@@ -1,0 +1,326 @@
+// Package gdrive implements the storage provider using the Google Drive v3 API.
+package gdrive
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/textproto"
+	"net/url"
+	"strings"
+
+	"github.com/yuseferi/drawvault/internal/provider"
+)
+
+const (
+	defaultAPI    = "https://www.googleapis.com/drive/v3"
+	defaultUpload = "https://www.googleapis.com/upload/drive/v3"
+	fileFields    = "id,name,version,modifiedTime,webViewLink,parents"
+	mimeType      = "application/vnd.excalidraw+json"
+)
+
+// Client talks to the Drive API with per-request bearer credentials.
+type Client struct {
+	apiBase    string
+	uploadBase string
+	hc         *http.Client
+}
+
+var _ provider.Provider = (*Client)(nil)
+
+// New constructs a client. Empty base URLs and a nil HTTP client use defaults.
+func New(apiBase, uploadBase string, hc *http.Client) *Client {
+	if apiBase == "" {
+		apiBase = defaultAPI
+	}
+	if uploadBase == "" {
+		uploadBase = defaultUpload
+	}
+	if hc == nil {
+		hc = http.DefaultClient
+	}
+	return &Client{strings.TrimRight(apiBase, "/"), strings.TrimRight(uploadBase, "/"), hc}
+}
+
+// Kind identifies this provider as Google Drive.
+func (*Client) Kind() string { return "gdrive" }
+
+type driveFile struct {
+	ID           string      `json:"id"`
+	Name         string      `json:"name"`
+	Version      string      `json:"version"`
+	Size         json.Number `json:"size"`
+	ModifiedTime string      `json:"modifiedTime"`
+	WebViewLink  string      `json:"webViewLink"`
+	Parents      []string    `json:"parents"`
+	Trashed      bool        `json:"trashed"`
+}
+
+type fileList struct {
+	NextPageToken string      `json:"nextPageToken"`
+	Files         []driveFile `json:"files"`
+}
+
+// About returns the signed-in user's profile as exposed by Drive.
+func (c *Client) About(ctx context.Context, token string) (email, displayName, photoURL string, err error) {
+	var result struct {
+		User struct {
+			Email       string `json:"emailAddress"`
+			DisplayName string `json:"displayName"`
+			PhotoURL    string `json:"photoLink"`
+		} `json:"user"`
+	}
+	err = c.jsonRequest(ctx, token, http.MethodGet, c.apiBase+"/about", url.Values{"fields": {"user(emailAddress,displayName,photoLink)"}}, "", nil, &result)
+	return result.User.Email, result.User.DisplayName, result.User.PhotoURL, err
+}
+
+// Read retrieves metadata and contents of a Drive file.
+func (c *Client) Read(ctx context.Context, cred provider.Credentials, loc provider.Location) (provider.File, error) {
+	if loc.FileID == "" {
+		return provider.File{}, fmt.Errorf("Google Drive file ID is required: %w", provider.ErrInvalidInput)
+	}
+	f, err := c.metadata(ctx, cred.Token, loc.FileID)
+	if err != nil {
+		return provider.File{}, err
+	}
+	data, err := c.request(ctx, cred.Token, http.MethodGet, c.apiBase+"/files/"+url.PathEscape(loc.FileID), url.Values{"alt": {"media"}}, "", nil)
+	if err != nil {
+		return provider.File{}, err
+	}
+	return provider.File{Data: data, Location: resolveLocation(loc, f), ModifiedAt: f.ModifiedTime}, nil
+}
+
+func (c *Client) metadata(ctx context.Context, token, id string) (driveFile, error) {
+	var f driveFile
+	err := c.jsonRequest(ctx, token, http.MethodGet, c.apiBase+"/files/"+url.PathEscape(id), url.Values{"fields": {fileFields + ",trashed"}}, "", nil, &f)
+	if err != nil {
+		return f, err
+	}
+	if f.Trashed {
+		return f, fmt.Errorf("Google Drive file is in the trash: %w", provider.ErrNotFound)
+	}
+	return f, nil
+}
+
+// Write creates or updates a file after checking the currently visible version.
+// Drive does not provide an atomic version-conditional upload, so the check and
+// upload are separate requests.
+func (c *Client) Write(ctx context.Context, cred provider.Credentials, loc provider.Location, data []byte, baseRev string, force bool, _ string) (provider.WriteResult, error) {
+	if loc.FileID == "" {
+		if loc.Name == "" {
+			return provider.WriteResult{}, fmt.Errorf("Google Drive file name is required: %w", provider.ErrInvalidInput)
+		}
+		folder := loc.FolderID
+		if folder == "" {
+			folder = "root"
+		}
+		loc.FolderID = folder
+		q := "name = '" + escapeQuery(loc.Name) + "' and '" + escapeQuery(folder) + "' in parents and trashed = false"
+		var found fileList
+		err := c.jsonRequest(ctx, cred.Token, http.MethodGet, c.apiBase+"/files", url.Values{"q": {q}, "fields": {"files(id,version,modifiedTime,webViewLink)"}}, "", nil, &found)
+		if err != nil {
+			return provider.WriteResult{}, err
+		}
+		if len(found.Files) != 0 {
+			f := found.Files[0]
+			if !force {
+				return provider.WriteResult{}, conflict(f)
+			}
+			loc.FileID = f.ID
+			return c.uploadMedia(ctx, cred.Token, loc, f, data)
+		}
+		return c.create(ctx, cred.Token, loc, data)
+	}
+
+	f, err := c.metadata(ctx, cred.Token, loc.FileID)
+	if err != nil {
+		return provider.WriteResult{}, err
+	}
+	if !force && f.Version != baseRev {
+		return provider.WriteResult{}, conflict(f)
+	}
+	return c.uploadMedia(ctx, cred.Token, loc, f, data)
+}
+
+func conflict(f driveFile) *provider.ConflictError {
+	return &provider.ConflictError{RemoteRev: f.Version, RemoteModifiedAt: f.ModifiedTime, RemoteWebURL: f.WebViewLink}
+}
+
+func (c *Client) create(ctx context.Context, token string, loc provider.Location, data []byte) (provider.WriteResult, error) {
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	header := make(textproto.MIMEHeader)
+	header.Set("Content-Type", "application/json; charset=UTF-8")
+	part, err := w.CreatePart(header)
+	if err != nil {
+		return provider.WriteResult{}, err
+	}
+	metadata := struct {
+		Name     string   `json:"name"`
+		MimeType string   `json:"mimeType"`
+		Parents  []string `json:"parents"`
+	}{loc.Name, mimeType, []string{loc.FolderID}}
+	if err = json.NewEncoder(part).Encode(metadata); err != nil {
+		return provider.WriteResult{}, err
+	}
+	header = make(textproto.MIMEHeader)
+	header.Set("Content-Type", mimeType)
+	part, err = w.CreatePart(header)
+	if err != nil {
+		return provider.WriteResult{}, err
+	}
+	if _, err = part.Write(data); err != nil {
+		return provider.WriteResult{}, err
+	}
+	if err = w.Close(); err != nil {
+		return provider.WriteResult{}, err
+	}
+	var f driveFile
+	err = c.jsonRequest(ctx, token, http.MethodPost, c.uploadBase+"/files", url.Values{"uploadType": {"multipart"}, "fields": {fileFields}}, "multipart/related; boundary="+w.Boundary(), &body, &f)
+	if err != nil {
+		return provider.WriteResult{}, err
+	}
+	return provider.WriteResult{Location: resolveLocation(loc, f)}, nil
+}
+
+func (c *Client) uploadMedia(ctx context.Context, token string, loc provider.Location, current driveFile, data []byte) (provider.WriteResult, error) {
+	loc = resolveLocation(loc, current)
+	var f driveFile
+	err := c.jsonRequest(ctx, token, http.MethodPatch, c.uploadBase+"/files/"+url.PathEscape(loc.FileID), url.Values{"uploadType": {"media"}, "fields": {fileFields}}, mimeType, bytes.NewReader(data), &f)
+	if err != nil {
+		return provider.WriteResult{}, err
+	}
+	return provider.WriteResult{Location: resolveLocation(loc, f)}, nil
+}
+
+// List returns up to five pages of visible .excalidraw files.
+func (c *Client) List(ctx context.Context, cred provider.Credentials, folder provider.Location) ([]provider.Entry, error) {
+	q := "trashed = false and name contains '.excalidraw'"
+	if folder.FolderID != "" {
+		q += " and '" + escapeQuery(folder.FolderID) + "' in parents"
+	}
+	params := url.Values{"q": {q}, "fields": {"nextPageToken,files(id,name,version,size,modifiedTime,webViewLink,parents)"}, "pageSize": {"100"}}
+	entries := make([]provider.Entry, 0)
+	for page := 0; page < 5; page++ {
+		var result fileList
+		if err := c.jsonRequest(ctx, cred.Token, http.MethodGet, c.apiBase+"/files", params, "", nil, &result); err != nil {
+			return nil, err
+		}
+		for _, f := range result.Files {
+			if !strings.HasSuffix(f.Name, ".excalidraw") {
+				continue
+			}
+			size, _ := f.Size.Int64()
+			loc := provider.Location{Provider: "gdrive", AccountID: folder.AccountID}
+			if len(f.Parents) > 0 && f.Parents[0] == folder.FolderID {
+				loc.FolderName = folder.FolderName
+			}
+			entries = append(entries, provider.Entry{Name: f.Name, Location: resolveLocation(loc, f), Size: size, ModifiedAt: f.ModifiedTime})
+		}
+		if result.NextPageToken == "" {
+			break
+		}
+		params.Set("pageToken", result.NextPageToken)
+	}
+	return entries, nil
+}
+
+func escapeQuery(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	return strings.ReplaceAll(s, `'`, `\'`)
+}
+
+// resolveLocation preserves caller-owned display/account fields when the API
+// omits optional fields, while replacing fields returned by Drive.
+func resolveLocation(loc provider.Location, f driveFile) provider.Location {
+	loc.Provider = "gdrive"
+	if f.ID != "" {
+		loc.FileID = f.ID
+	}
+	if f.Name != "" {
+		loc.Name = f.Name
+	}
+	loc.Rev = f.Version
+	loc.WebURL = f.WebViewLink
+	if len(f.Parents) > 0 {
+		loc.FolderID = f.Parents[0]
+	}
+	return loc
+}
+
+func (c *Client) jsonRequest(ctx context.Context, token, method, endpoint string, query url.Values, contentType string, body io.Reader, out any) error {
+	data, err := c.request(ctx, token, method, endpoint, query, contentType, body)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, out); err != nil {
+		return fmt.Errorf("invalid Google Drive response: %w", err)
+	}
+	return nil
+}
+
+func (c *Client) request(ctx context.Context, token, method, endpoint string, query url.Values, contentType string, body io.Reader) ([]byte, error) {
+	if len(query) > 0 {
+		endpoint += "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, body)
+	if err != nil {
+		return nil, fmt.Errorf("invalid Google Drive request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("Google Drive request failed: %v: %w", err, provider.ErrNetwork)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("reading Google Drive response: %v: %w", err, provider.ErrNetwork)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, apiError(resp.StatusCode, data)
+	}
+	return data, nil
+}
+
+func apiError(status int, data []byte) error {
+	var envelope struct {
+		Error struct {
+			Message string `json:"message"`
+			Errors  []struct {
+				Reason string `json:"reason"`
+			} `json:"errors"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(data, &envelope)
+	message := "Google Drive request failed"
+	var kind error
+	switch status {
+	case http.StatusUnauthorized:
+		message, kind = "Google sign-in expired — reconnect Google Drive", provider.ErrAuthRequired
+	case http.StatusForbidden:
+		message, kind = "Google Drive access forbidden — drive.file only sees files drawvault created or you picked", provider.ErrForbidden
+		for _, e := range envelope.Error.Errors {
+			if e.Reason == "rateLimitExceeded" || e.Reason == "userRateLimitExceeded" {
+				message, kind = "Google Drive rate limit exceeded", provider.ErrRateLimited
+				break
+			}
+		}
+	case http.StatusNotFound:
+		message, kind = "Google Drive file not found", provider.ErrNotFound
+	}
+	if envelope.Error.Message != "" {
+		message += " (" + envelope.Error.Message + ")"
+	}
+	if kind != nil {
+		return fmt.Errorf("%s: %w", message, kind)
+	}
+	return fmt.Errorf("%s (HTTP %d)", message, status)
+}

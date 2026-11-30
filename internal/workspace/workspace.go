@@ -1,0 +1,481 @@
+// Package workspace orchestrates sessions, accounts and remote storage providers.
+package workspace
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"path"
+	"strings"
+	"sync"
+	"unicode"
+
+	"github.com/yuseferi/drawvault/internal/accounts"
+	"github.com/yuseferi/drawvault/internal/github"
+	"github.com/yuseferi/drawvault/internal/provider"
+	"github.com/yuseferi/drawvault/internal/session"
+)
+
+// Legacy prefix retained for localStorage compatibility.
+const SettingsKey = "goexcali_settings"
+
+type Settings struct {
+	DefaultLocation *provider.Location `json:"defaultLocation"`
+}
+type ConflictInfo struct {
+	RemoteRev        string `json:"remoteRev"`
+	RemoteModifiedAt string `json:"remoteModifiedAt"`
+	RemoteWebURL     string `json:"remoteWebUrl"`
+}
+type SyncResult struct {
+	Meta      session.Meta  `json:"meta"`
+	Conflict  *ConflictInfo `json:"conflict"`
+	CommitURL string        `json:"commitUrl"`
+}
+type RemoteEntry struct {
+	Name            string            `json:"name"`
+	Location        provider.Location `json:"location"`
+	Size            int64             `json:"size"`
+	ModifiedAt      string            `json:"modifiedAt"`
+	LinkedSessionID string            `json:"linkedSessionId"`
+}
+type Workspace struct {
+	Sessions   *session.Manager
+	Accounts   *accounts.Store
+	kv         session.KV
+	providers  map[string]provider.Provider
+	mu         sync.Mutex
+	settingsMu sync.Mutex
+	conflicts  map[string]ConflictInfo
+}
+
+func New(kv session.KV, m *session.Manager, a *accounts.Store, providers ...provider.Provider) *Workspace {
+	w := &Workspace{kv: kv, Sessions: m, Accounts: a, providers: map[string]provider.Provider{}, conflicts: map[string]ConflictInfo{}}
+	a.SetRepoint(w.repointAccount)
+	for _, p := range providers {
+		if p != nil {
+			w.providers[p.Kind()] = p
+		}
+	}
+	return w
+}
+func invalid(s string) error { return fmt.Errorf("%s: %w", s, provider.ErrInvalidInput) }
+
+// Migrate converts the old configuration first, retaining the source until all steps succeed.
+func (w *Workspace) Migrate() error {
+	raw, e := w.kv.Get(session.ConfigKey)
+	if e != nil {
+		return e
+	}
+	base := provider.Location{Provider: "github"}
+	if raw != "" {
+		var c session.Config
+		if e = json.Unmarshal([]byte(raw), &c); e != nil {
+			return e
+		}
+		directory := strings.Trim(strings.TrimSpace(c.Directory), "/")
+		c = session.NormalizeConfig(c)
+		a, e := w.Accounts.ImportGithub(c.Token)
+		if e != nil {
+			return e
+		}
+		base.AccountID, base.Owner, base.Repo, base.Branch = a.ID, c.Owner, c.Repo, c.Branch
+		settings, e := w.GetSettings()
+		if e != nil {
+			return e
+		}
+		if settings.DefaultLocation == nil {
+			folder := base
+			folder.Path = directory
+			settings.DefaultLocation = &folder
+			if _, e = w.SetSettings(settings); e != nil {
+				return e
+			}
+		}
+	}
+	if e = w.Sessions.MigrateLocations(base); e != nil {
+		return e
+	}
+	if raw != "" {
+		return w.kv.Delete(session.ConfigKey)
+	}
+	return nil
+}
+func (w *Workspace) GetSettings() (Settings, error) {
+	w.settingsMu.Lock()
+	defer w.settingsMu.Unlock()
+	return w.getSettings()
+}
+func (w *Workspace) getSettings() (Settings, error) {
+	raw, e := w.kv.Get(SettingsKey)
+	if e != nil {
+		return Settings{}, e
+	}
+	var s Settings
+	if raw != "" {
+		e = json.Unmarshal([]byte(raw), &s)
+	}
+	return s, e
+}
+func (w *Workspace) SetSettings(s Settings) (Settings, error) {
+	w.settingsMu.Lock()
+	defer w.settingsMu.Unlock()
+	return w.setSettings(s)
+}
+func (w *Workspace) setSettings(s Settings) (Settings, error) {
+	if s.DefaultLocation != nil {
+		l := *s.DefaultLocation
+		if l.Provider != "github" && l.Provider != "gdrive" && l.Provider != "browser" {
+			return Settings{}, invalid("unknown provider")
+		}
+		l.FileID = ""
+		l.Name = ""
+		l.Rev = ""
+		l.WebURL = ""
+		if l.Provider == "browser" {
+			l = provider.Location{Provider: "browser", Label: "This browser"}
+		}
+		s.DefaultLocation = &l
+	}
+	b, e := json.Marshal(s)
+	if e != nil {
+		return Settings{}, e
+	}
+	if e = w.kv.Set(SettingsKey, string(b)); e != nil {
+		return Settings{}, e
+	}
+	return s, nil
+}
+
+func (w *Workspace) repointAccount(from, to string) error {
+	if err := w.Sessions.RepointAccount(from, to); err != nil {
+		return err
+	}
+	w.settingsMu.Lock()
+	defer w.settingsMu.Unlock()
+	s, err := w.getSettings()
+	if err != nil {
+		return err
+	}
+	if s.DefaultLocation != nil && s.DefaultLocation.Provider == "github" && s.DefaultLocation.AccountID == from {
+		s.DefaultLocation.AccountID = to
+		_, err = w.setSettings(s)
+	}
+	return err
+}
+func slug(s string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(strings.TrimSpace(s)) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			dash = false
+			b.WriteRune(r)
+		} else {
+			dash = true
+		}
+	}
+	if b.Len() == 0 {
+		return "untitled"
+	}
+	return b.String()
+}
+func label(l provider.Location) provider.Location {
+	switch l.Provider {
+	case "browser":
+		l.Label = "This browser"
+	case "github":
+		l.Label = l.Owner + "/" + l.Repo + " › " + l.Path
+		l.Name = path.Base(l.Path)
+		if l.Branch != "" && l.Owner != "" && l.Repo != "" && l.Path != "" {
+			l.WebURL = "https://github.com/" + url.PathEscape(l.Owner) + "/" + url.PathEscape(l.Repo) + "/blob/" + url.PathEscape(l.Branch) + "/" + strings.ReplaceAll(url.PathEscape(l.Path), "%2F", "/")
+		}
+	case "gdrive":
+		l.Label = "My Drive"
+		if l.FolderName != "" && !strings.EqualFold(l.FolderName, "root") {
+			l.Label += " › " + l.FolderName
+		}
+		if l.Name != "" {
+			l.Label += " › " + l.Name
+		}
+		if l.FileID != "" && l.WebURL == "" {
+			l.WebURL = "https://drive.google.com/file/d/" + url.PathEscape(l.FileID) + "/view"
+		}
+	}
+	return l
+}
+func (w *Workspace) SetLocation(id string, l provider.Location) (session.Meta, error) {
+	s, e := w.Sessions.Load(id)
+	if e != nil {
+		return session.Meta{}, e
+	}
+	switch l.Provider {
+	case "browser":
+		l = provider.Location{Provider: "browser"}
+	case "github":
+		l.Owner, l.Repo, l.Path = strings.TrimSpace(l.Owner), strings.TrimSpace(l.Repo), strings.TrimSpace(l.Path)
+		if l.AccountID == "" || l.Owner == "" || l.Repo == "" || strings.ContainsAny(l.Owner+l.Repo, "/\\") {
+			return session.Meta{}, invalid("github account, owner and repo required")
+		}
+		if strings.HasPrefix(l.Path, "/") || strings.Contains(l.Path, "\\") {
+			return session.Meta{}, invalid("invalid github path")
+		}
+		for _, part := range strings.Split(l.Path, "/") {
+			if part == "." || part == ".." {
+				return session.Meta{}, invalid("invalid github path")
+			}
+		}
+		l = provider.Location{Provider: "github", AccountID: l.AccountID, Owner: l.Owner, Repo: l.Repo, Branch: l.Branch, Path: l.Path}
+		if l.Path == "" || strings.HasSuffix(l.Path, "/") {
+			l.Path += slug(s.Title) + ".excalidraw"
+		}
+	case "gdrive":
+		if l.AccountID == "" || (l.FileID == "" && l.FolderID == "") {
+			return session.Meta{}, invalid("drive account and folder or file required")
+		}
+		l = provider.Location{Provider: "gdrive", AccountID: l.AccountID, FolderID: l.FolderID, FolderName: l.FolderName, FileID: l.FileID, Name: l.Name}
+		if strings.ContainsAny(l.Name, "/\\") || l.Name == "." || l.Name == ".." {
+			return session.Meta{}, invalid("invalid drive file name")
+		}
+		if l.Name == "" && l.FileID == "" {
+			l.Name = slug(s.Title) + ".excalidraw"
+		}
+	default:
+		return session.Meta{}, invalid("unknown provider")
+	}
+	w.clear(id)
+	return w.Sessions.SetLocation(id, label(l))
+}
+func (w *Workspace) clear(id string) { w.mu.Lock(); delete(w.conflicts, id); w.mu.Unlock() }
+func (w *Workspace) backend(ctx context.Context, l *provider.Location) (provider.Provider, provider.Credentials, error) {
+	p := w.providers[l.Provider]
+	if p == nil {
+		return nil, provider.Credentials{}, invalid("unknown provider")
+	}
+	c, id, e := w.Accounts.Credentials(ctx, l.AccountID, l.Provider)
+	l.AccountID = id
+	return p, c, e
+}
+func (w *Workspace) observe(l provider.Location, e error) {
+	w.Accounts.Observe(l.AccountID, l.Provider, e)
+}
+
+// CheckGithubLocation preserves the diagnostic report while recording a rejected token.
+func (w *Workspace) CheckGithubLocation(ctx context.Context, checker interface {
+	Check(context.Context, string, string, string, string) (github.ConnectionReport, error)
+}, id, owner, repo, branch string) (github.ConnectionReport, error) {
+	cred, canonical, err := w.Accounts.Credentials(ctx, id, "github")
+	if err != nil {
+		return github.ConnectionReport{}, err
+	}
+	report, err := checker.Check(ctx, cred.Token, owner, repo, branch)
+	w.Accounts.Observe(canonical, "github", err)
+	if report.TokenRejected {
+		w.Accounts.Observe(canonical, "github", provider.ErrAuthRequired)
+	}
+	return report, err
+}
+func (w *Workspace) Sync(ctx context.Context, id, mode string) (SyncResult, error) {
+	if mode != "push" && mode != "pull" {
+		return SyncResult{}, invalid("unknown sync mode")
+	}
+	s, e := w.Sessions.Load(id)
+	if e != nil {
+		return SyncResult{}, e
+	}
+	if s.Location.Provider == "browser" {
+		return SyncResult{Meta: s.Meta}, nil
+	}
+	if mode == "pull" {
+		r, e := w.pull(ctx, s)
+		return SyncResult{Meta: r.Meta}, e
+	}
+	return w.push(ctx, s, false)
+}
+func (w *Workspace) push(ctx context.Context, s session.Session, force bool) (SyncResult, error) {
+	p, c, e := w.backend(ctx, &s.Location)
+	if e != nil {
+		return SyncResult{}, e
+	}
+	data, e := session.SceneWithTags(s.SceneJSON, s.Tags)
+	if e != nil {
+		return SyncResult{}, e
+	}
+	r, e := p.Write(ctx, c, s.Location, data, s.Location.Rev, force, "chore(diagram): update "+s.Title+" via drawvault")
+	w.observe(s.Location, e)
+	var conflict *provider.ConflictError
+	if errors.As(e, &conflict) {
+		info := ConflictInfo{conflict.RemoteRev, conflict.RemoteModifiedAt, conflict.RemoteWebURL}
+		m, err := w.Sessions.SetConflict(s.ID, s.Location)
+		if err != nil {
+			return SyncResult{}, err
+		}
+		w.mu.Lock()
+		w.conflicts[s.ID] = info
+		w.mu.Unlock()
+		return SyncResult{Meta: m, Conflict: &info}, nil
+	}
+	if e != nil {
+		return SyncResult{}, e
+	}
+	m, e := w.Sessions.CompletePush(s.ID, s.Location, label(r.Location), s.SceneJSON, s.Tags)
+	if e != nil {
+		return SyncResult{}, e
+	}
+	w.clear(s.ID)
+	return SyncResult{Meta: m, CommitURL: r.CommitURL}, nil
+}
+func (w *Workspace) pull(ctx context.Context, s session.Session) (session.Session, error) {
+	p, c, e := w.backend(ctx, &s.Location)
+	if e != nil {
+		return session.Session{}, e
+	}
+	loc := s.Location
+	// A first Drive push can conflict with an existing filename before its ID is known.
+	if loc.Provider == "gdrive" && loc.FileID == "" {
+		entries, err := p.List(ctx, c, loc)
+		w.observe(loc, err)
+		if err != nil {
+			return session.Session{}, err
+		}
+		found := false
+		for _, entry := range entries {
+			if entry.Name == loc.Name {
+				loc = entry.Location
+				found = true
+				break
+			}
+		}
+		if !found {
+			return session.Session{}, fmt.Errorf("remote file not found: %w", provider.ErrNotFound)
+		}
+	}
+	f, e := p.Read(ctx, c, loc)
+	w.observe(s.Location, e)
+	if e != nil {
+		return session.Session{}, e
+	}
+	tags, e := session.SceneTags(f.Data)
+	if e != nil {
+		return session.Session{}, e
+	}
+	out, e := w.Sessions.ReplaceRemote(s.ID, label(f.Location), string(f.Data), tags)
+	if e == nil {
+		w.clear(s.ID)
+	}
+	return out, e
+}
+func (w *Workspace) ResolveConflict(ctx context.Context, id, choice string) (session.Session, error) {
+	if choice != "keepMine" && choice != "takeTheirs" && choice != "saveCopy" {
+		return session.Session{}, invalid("unknown conflict choice")
+	}
+	s, e := w.Sessions.Load(id)
+	if e != nil {
+		return session.Session{}, e
+	}
+	if s.SyncStatus != "conflict" {
+		return session.Session{}, invalid("session is not conflicted")
+	}
+	if choice == "keepMine" {
+		r, e := w.push(ctx, s, true)
+		if e != nil {
+			return session.Session{}, e
+		}
+		if r.Conflict != nil {
+			return session.Session{}, fmt.Errorf("force write conflicted")
+		}
+		return w.Sessions.Load(id)
+	}
+	if choice == "takeTheirs" {
+		return w.pull(ctx, s)
+	}
+	copy, e := w.Sessions.Create(s.Title + " (my copy)")
+	if e != nil {
+		return session.Session{}, e
+	}
+	if _, e = w.Sessions.Save(copy.ID, s.SceneJSON); e != nil {
+		return session.Session{}, e
+	}
+	if _, e = w.Sessions.SetTags(copy.ID, s.Tags); e != nil {
+		return session.Session{}, e
+	}
+	if _, e = w.pull(ctx, s); e != nil {
+		return session.Session{}, e
+	}
+	return w.Sessions.Load(copy.ID)
+}
+func same(a, b provider.Location) bool {
+	if a.Provider != b.Provider || a.AccountID != b.AccountID {
+		return false
+	}
+	if a.Provider == "github" {
+		return strings.EqualFold(a.Owner, b.Owner) && strings.EqualFold(a.Repo, b.Repo) && a.Branch == b.Branch && a.Path == b.Path
+	}
+	return a.Provider == "gdrive" && a.FileID != "" && a.FileID == b.FileID
+}
+func (w *Workspace) ListRemote(ctx context.Context, l provider.Location) ([]RemoteEntry, error) {
+	p, c, e := w.backend(ctx, &l)
+	if e != nil {
+		return nil, e
+	}
+	entries, e := p.List(ctx, c, l)
+	w.observe(l, e)
+	if e != nil {
+		return nil, e
+	}
+	items, e := w.Sessions.List()
+	if e != nil {
+		return nil, e
+	}
+	out := make([]RemoteEntry, 0, len(entries))
+	for _, v := range entries {
+		r := RemoteEntry{Name: v.Name, Location: label(v.Location), Size: v.Size, ModifiedAt: v.ModifiedAt}
+		for _, s := range items {
+			if same(s.Location, r.Location) {
+				r.LinkedSessionID = s.ID
+				break
+			}
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+func (w *Workspace) ImportRemote(ctx context.Context, l provider.Location) (session.Session, error) {
+	p, c, e := w.backend(ctx, &l)
+	if e != nil {
+		return session.Session{}, e
+	}
+	f, e := p.Read(ctx, c, l)
+	w.observe(l, e)
+	if e != nil {
+		return session.Session{}, e
+	}
+	tags, e := session.SceneTags(f.Data)
+	if e != nil {
+		return session.Session{}, e
+	}
+	items, e := w.Sessions.List()
+	if e != nil {
+		return session.Session{}, e
+	}
+	var id string
+	for _, s := range items {
+		if same(s.Location, f.Location) {
+			id = s.ID
+			break
+		}
+	}
+	if id == "" {
+		name := f.Location.Name
+		if name == "" {
+			name = path.Base(f.Location.Path)
+		}
+		name = strings.TrimSuffix(name, ".excalidraw")
+		return w.Sessions.ImportRemote(name, label(f.Location), string(f.Data), tags)
+	}
+	return w.Sessions.ReplaceRemote(id, label(f.Location), string(f.Data), tags)
+}

@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/yuseferi/drawvault/internal/provider"
 )
 
 const (
@@ -36,14 +38,15 @@ type BlobStore interface {
 }
 
 type Meta struct {
-	ID         string   `json:"id"`
-	Title      string   `json:"title"`
-	CreatedAt  string   `json:"createdAt"`
-	UpdatedAt  string   `json:"updatedAt"`
-	GithubPath string   `json:"githubPath"`
-	GithubSha  string   `json:"githubSha"`
-	SyncStatus string   `json:"syncStatus"`
-	Tags       []string `json:"tags"`
+	ID         string            `json:"id"`
+	Title      string            `json:"title"`
+	CreatedAt  string            `json:"createdAt"`
+	UpdatedAt  string            `json:"updatedAt"`
+	GithubPath string            `json:"githubPath"`
+	GithubSha  string            `json:"githubSha"`
+	SyncStatus string            `json:"syncStatus"`
+	Tags       []string          `json:"tags"`
+	Location   provider.Location `json:"location"`
 }
 
 // MarshalJSON ensures even a zero-valued Meta exposes an empty tags array.
@@ -51,6 +54,12 @@ func (m Meta) MarshalJSON() ([]byte, error) {
 	type meta Meta
 	if m.Tags == nil {
 		m.Tags = []string{}
+	}
+	if m.Location.Provider != "" {
+		m.GithubPath, m.GithubSha = "", ""
+		if m.Location.Provider == "github" {
+			m.GithubPath, m.GithubSha = m.Location.Path, m.Location.Rev
+		}
 	}
 	return json.Marshal(meta(m))
 }
@@ -95,14 +104,16 @@ type Session struct {
 
 // Session embeds Meta; explicitly marshal both metadata and scene.
 func (s Session) MarshalJSON() ([]byte, error) {
-	type meta Meta
-	if s.Tags == nil {
-		s.Tags = []string{}
+	b, err := json.Marshal(s.Meta)
+	if err != nil {
+		return nil, err
 	}
-	return json.Marshal(struct {
-		meta
-		SceneJSON string `json:"sceneJSON"`
-	}{meta(s.Meta), s.SceneJSON})
+	var fields map[string]any
+	if err = json.Unmarshal(b, &fields); err != nil {
+		return nil, err
+	}
+	fields["sceneJSON"] = s.SceneJSON
+	return json.Marshal(fields)
 }
 
 type Config struct {
@@ -189,7 +200,7 @@ func find(items []Meta, id string) (int, error) {
 			return i, nil
 		}
 	}
-	return -1, fmt.Errorf("session %q not found", id)
+	return -1, fmt.Errorf("session %q not found: %w", id, provider.ErrNotFound)
 }
 
 func validateScene(s string) error {
@@ -231,7 +242,7 @@ func (m *Manager) Create(title string) (Session, error) {
 		return Session{}, err
 	}
 	t := now()
-	meta := Meta{ID: id, Title: title, CreatedAt: t, UpdatedAt: t, SyncStatus: "local", Tags: []string{}}
+	meta := Meta{ID: id, Title: title, CreatedAt: t, UpdatedAt: t, SyncStatus: "local", Tags: []string{}, Location: provider.Location{Provider: "browser", Label: "This browser"}}
 	if err := m.blobs.Set(blobKey(id), DefaultScene); err != nil {
 		return Session{}, err
 	}
@@ -291,7 +302,7 @@ func (m *Manager) Save(id, scene string) (Meta, error) {
 		return Meta{}, err
 	}
 	items[i].UpdatedAt = now()
-	if items[i].GithubSha != "" {
+	if items[i].SyncStatus == "synced" {
 		items[i].SyncStatus = "modified"
 	}
 	if err := m.writeIndex(items); err != nil {
@@ -472,6 +483,7 @@ func (m *Manager) UpsertRemote(path, sha, title, scene string, tags []string) (S
 		return Session{}, err
 	}
 	items[i].GithubPath, items[i].GithubSha, items[i].SyncStatus, items[i].UpdatedAt = path, sha, "synced", now()
+	items[i].Location = provider.Location{Provider: "github", Path: path, Rev: sha}
 	items[i].Tags = tags
 	if err := m.writeIndex(items); err != nil {
 		if created {
@@ -501,6 +513,7 @@ func (m *Manager) MarkPushed(id, path, sha, pushedScene string, pushedTags []str
 		return err
 	}
 	items[i].GithubPath, items[i].GithubSha = path, sha
+	items[i].Location.Provider, items[i].Location.Path, items[i].Location.Rev = "github", path, sha
 	items[i].SyncStatus = "synced"
 	if current != pushedScene || !slices.Equal(items[i].Tags, pushedTags) {
 		items[i].SyncStatus = "modified"

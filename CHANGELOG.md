@@ -10,16 +10,53 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Added
 
-- Tags: add several tags to each session, filter the sidebar by tag (filters combine) or
-  search by title. Tags are saved in the pushed `.excalidraw` file under `drawvault.tags`, so
-  they survive a pull.
-- Rename the active session by clicking its title in the header.
+- **Choose where each drawing is saved:** this browser, a GitHub repository, or Google Drive.
+  A **Save to…** wizard walks you through it with pickers instead of text fields. The header
+  shows a location chip for the active session.
+- **Google Drive:** sign in with Google (popup, `drive.file` scope), pick a folder with
+  Google's own picker, sync, and import existing `.excalidraw` files. The access token stays
+  in memory only.
+- **Guided GitHub connection:** a pre-filled fine-grained token link and an optional
+  "create a repo" link. After that, you pick repo, branch, and folder from lists. Several
+  accounts can be connected.
+- **Conflict detection:** saving never overwrites a newer remote version. You choose
+  **Keep mine**, **Use theirs**, or **Keep both**. The first save to an existing file is
+  checked the same way.
+- **Library** in the sidebar: remote drawings grouped by connected folder, imported with one
+  click.
+- **Storage settings:** connected accounts, their status, and reconnect or disconnect.
+- GitHub files over 1 MB can now be pulled (through the Git Blobs API).
+
+### Changed
+
+- Bridge API: per-session `location`, accounts, `syncSession`, `resolveConflict`, and
+  `listRemote`/`importRemote` replace the single GitHub config and the
+  `pushToGitHub`/`pullFromGitHub` methods. Existing data is migrated automatically.
+  `Result` gains a `code` field.
+
+### Fixed
+
+- The browser's HTTP cache could serve a stale GitHub sha and make saves fail. GitHub reads
+  now bypass the cache.
+
+## v0.4.0
 
 ### Changed
 
 - Renamed to drawvault. Sessions saved in the browser are kept. The old URL
   https://yuseferi.github.io/goexcali/ no longer serves the app.
 - The bridge is now `window.drawvault`; `window.goexcali` remains as a deprecated alias for one release.
+
+## v0.3.0
+
+### Added
+
+- Tags: add several tags to each session, filter the sidebar by tag (filters combine) or
+  search by title. Tags are saved in the pushed `.excalidraw` file, so they survive a pull.
+- Rename the active session by clicking its title in the header.
+
+### Changed
+
 - New violet theme that matches Excalidraw's own colors, with text contrast raised to
   WCAG AA.
 

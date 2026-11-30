@@ -3,49 +3,46 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"syscall/js"
+	"time"
 
+	"github.com/yuseferi/drawvault/internal/accounts"
+	"github.com/yuseferi/drawvault/internal/gdrive"
 	"github.com/yuseferi/drawvault/internal/github"
+	"github.com/yuseferi/drawvault/internal/provider"
 	"github.com/yuseferi/drawvault/internal/session"
+	"github.com/yuseferi/drawvault/internal/workspace"
 )
 
 var version = "dev"
 
-type result struct {
-	OK    bool   `json:"ok"`
-	Data  any    `json:"data"`
-	Error string `json:"error"`
-}
+type operation func(context.Context, []js.Value) (any, error)
 
-type operation func([]js.Value) (any, error)
-
-// Keep exported callbacks alive for the lifetime of the bridge.
 var callbacks []js.Func
 
 func promise(fn operation, args []js.Value) js.Value {
-	executor := js.FuncOf(func(this js.Value, promiseArgs []js.Value) any {
-		resolve := promiseArgs[0]
+	executor := js.FuncOf(func(_ js.Value, p []js.Value) any {
+		resolve := p[0]
 		go func() {
-			res := result{}
+			r := workspace.Result{}
 			defer func() {
-				if r := recover(); r != nil {
-					res = result{Error: fmt.Sprint(r)}
+				if v := recover(); v != nil {
+					r = workspace.Result{Error: fmt.Sprint(v)}
 				}
-				b, err := json.Marshal(res)
-				if err != nil {
-					b, _ = json.Marshal(result{Error: err.Error()})
+				b, e := json.Marshal(r)
+				if e != nil {
+					b, _ = json.Marshal(workspace.Result{Error: e.Error()})
 				}
 				resolve.Invoke(js.Global().Get("JSON").Call("parse", string(b)))
 			}()
-			data, err := fn(args)
-			if err != nil {
-				res.Error = err.Error()
-				return
-			}
-			res.OK, res.Data = true, data
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			data, e := fn(ctx, args)
+			r = workspace.ResultFrom(data, e)
 		}()
 		return nil
 	})
@@ -53,166 +50,245 @@ func promise(fn operation, args []js.Value) js.Value {
 	executor.Release()
 	return p
 }
-
-func arg(args []js.Value, i int) (string, error) {
-	if i >= len(args) || args[i].Type() != js.TypeString {
-		return "", fmt.Errorf("argument %d must be a string", i+1)
+func arg(a []js.Value, i int) (string, error) {
+	if i >= len(a) || a[i].Type() != js.TypeString {
+		return "", fmt.Errorf("argument %d must be a string: %w", i+1, provider.ErrInvalidInput)
 	}
-	return args[i].String(), nil
+	return a[i].String(), nil
 }
-
-func config(args []js.Value) (session.Config, error) {
-	s, err := arg(args, 0)
-	if err != nil {
-		return session.Config{}, err
+func args(a []js.Value, n int) ([]string, error) {
+	s := make([]string, n)
+	for i := range s {
+		v, e := arg(a, i)
+		if e != nil {
+			return nil, e
+		}
+		s[i] = v
 	}
-	var c session.Config
-	if err := json.Unmarshal([]byte(s), &c); err != nil {
-		return c, fmt.Errorf("invalid GitHub config: %w", err)
-	}
-	return c, nil
+	return s, nil
 }
-
+func decode(s string, v any) error {
+	if e := json.Unmarshal([]byte(s), v); e != nil {
+		return fmt.Errorf("invalid JSON: %v: %w", e, provider.ErrInvalidInput)
+	}
+	return nil
+}
 func main() {
-	m := session.NewManager(session.LocalStorage{}, session.IndexedDB{})
-	gh := github.NewClient("", nil, m)
+	kv := session.LocalStorage{}
+	m := session.NewManager(kv, session.IndexedDB{})
+	gh := github.New("", nil)
+	gd := gdrive.New("", "", nil)
+	a := accounts.New(kv, gh, gd)
+	w := workspace.New(kv, m, a, gh, gd)
+	migrationErr := w.Migrate()
 	api := js.Global().Get("Object").New()
 	add := func(name string, fn operation) {
-		callback := js.FuncOf(func(this js.Value, args []js.Value) any { return promise(fn, args) })
-		callbacks = append(callbacks, callback)
-		api.Set(name, callback)
+		cb := js.FuncOf(func(_ js.Value, a []js.Value) any {
+			return promise(func(ctx context.Context, values []js.Value) (any, error) {
+				if migrationErr != nil {
+					return nil, migrationErr
+				}
+				return fn(ctx, values)
+			}, a)
+		})
+		callbacks = append(callbacks, cb)
+		api.Set(name, cb)
 	}
-	add("version", func(_ []js.Value) (any, error) { return version, nil })
-	add("listSessions", func(_ []js.Value) (any, error) { return m.List() })
-	add("createSession", func(a []js.Value) (any, error) {
-		s, e := arg(a, 0)
+	add("version", func(context.Context, []js.Value) (any, error) { return version, nil })
+	add("listSessions", func(context.Context, []js.Value) (any, error) { return m.List() })
+	add("createSession", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
 		if e != nil {
 			return nil, e
 		}
 		return m.Create(s)
 	})
-	add("loadSession", func(a []js.Value) (any, error) {
-		s, e := arg(a, 0)
+	add("loadSession", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
 		if e != nil {
 			return nil, e
 		}
 		return m.Load(s)
 	})
-	add("saveSession", func(a []js.Value) (any, error) {
-		id, e := arg(a, 0)
+	add("saveSession", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 2)
 		if e != nil {
 			return nil, e
 		}
-		scene, e := arg(a, 1)
-		if e != nil {
-			return nil, e
+		if !json.Valid([]byte(s[1])) {
+			return nil, fmt.Errorf("invalid scene JSON: %w", provider.ErrInvalidInput)
 		}
-		return m.Save(id, scene)
+		var scene struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal([]byte(s[1]), &scene) != nil || scene.Type != "excalidraw" {
+			return nil, fmt.Errorf("invalid scene: %w", provider.ErrInvalidInput)
+		}
+		return m.Save(s[0], s[1])
 	})
-	add("renameSession", func(a []js.Value) (any, error) {
-		id, e := arg(a, 0)
+	add("renameSession", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 2)
 		if e != nil {
 			return nil, e
 		}
-		title, e := arg(a, 1)
-		if e != nil {
-			return nil, e
-		}
-		return m.Rename(id, title)
+		return m.Rename(s[0], s[1])
 	})
-	add("deleteSession", func(a []js.Value) (any, error) {
-		id, e := arg(a, 0)
+	add("deleteSession", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
 		if e != nil {
 			return nil, e
 		}
-		return nil, m.Delete(id)
+		return nil, m.Delete(s)
 	})
-	add("setSessionTags", func(a []js.Value) (any, error) {
-		id, err := arg(a, 0)
-		if err != nil {
-			return nil, err
-		}
-		raw, err := arg(a, 1)
-		if err != nil {
-			return nil, err
+	add("setSessionTags", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 2)
+		if e != nil {
+			return nil, e
 		}
 		var tags []string
-		if !strings.HasPrefix(strings.TrimSpace(raw), "[") {
-			return nil, fmt.Errorf("invalid tags JSON: expected an array of strings")
+		if !strings.HasPrefix(strings.TrimSpace(s[1]), "[") {
+			return nil, fmt.Errorf("tags must be an array: %w", provider.ErrInvalidInput)
 		}
-		if err := json.Unmarshal([]byte(raw), &tags); err != nil {
-			return nil, fmt.Errorf("invalid tags JSON: %w", err)
+		if e = decode(s[1], &tags); e != nil {
+			return nil, e
 		}
-		return m.SetTags(id, tags)
+		if _, e = session.NormalizeTags(tags); e != nil {
+			return nil, fmt.Errorf("%v: %w", e, provider.ErrInvalidInput)
+		}
+		return m.SetTags(s[0], tags)
 	})
-	add("listTags", func(_ []js.Value) (any, error) { return m.ListTags() })
-	add("getGithubConfig", func(_ []js.Value) (any, error) { return m.GetConfig() })
-	add("setGithubConfig", func(a []js.Value) (any, error) {
-		c, e := config(a)
+	add("listTags", func(context.Context, []js.Value) (any, error) { return m.ListTags() })
+	add("listAccounts", func(ctx context.Context, _ []js.Value) (any, error) { return a.List(ctx) })
+	add("connectGithub", func(ctx context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
 		if e != nil {
 			return nil, e
 		}
-		return nil, m.SetConfig(c)
+		return a.ConnectGithub(ctx, s)
 	})
-	add("testConnection", func(a []js.Value) (any, error) {
-		c, e := config(a)
+	add("setGoogleToken", func(ctx context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
 		if e != nil {
 			return nil, e
 		}
-		return gh.TestConnection(c)
+		if len(v) < 2 || v[1].Type() != js.TypeNumber || v[1].Float() <= 0 || v[1].Float() != float64(v[1].Int()) {
+			return nil, fmt.Errorf("invalid expiry: %w", provider.ErrInvalidInput)
+		}
+		return a.SetGoogleToken(ctx, s, v[1].Int())
 	})
-	add("listRemoteFiles", func(a []js.Value) (any, error) {
-		c, e := config(a)
+	add("disconnectAccount", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
 		if e != nil {
 			return nil, e
 		}
-		return gh.ListRemoteFiles(c)
+		return nil, a.Disconnect(s)
 	})
-	add("listRepos", func(a []js.Value) (any, error) {
-		token, e := arg(a, 0)
+	add("listRepos", func(ctx context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
 		if e != nil {
 			return nil, e
 		}
-		return gh.ListRepos(token)
+		c, id, e := a.Credentials(ctx, s, "github")
+		if e != nil {
+			return nil, e
+		}
+		r, e := gh.ListRepos(ctx, c.Token)
+		a.Observe(id, "github", e)
+		return r, e
 	})
-	add("listBranches", func(a []js.Value) (any, error) {
-		c, e := config(a)
+	add("listBranches", func(ctx context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 3)
 		if e != nil {
 			return nil, e
 		}
-		return gh.ListBranches(c)
+		c, id, e := a.Credentials(ctx, s[0], "github")
+		if e != nil {
+			return nil, e
+		}
+		r, e := gh.ListBranches(ctx, c.Token, s[1], s[2])
+		a.Observe(id, "github", e)
+		return r, e
 	})
-	add("listFolders", func(a []js.Value) (any, error) {
-		c, e := config(a)
+	add("listFolders", func(ctx context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 4)
 		if e != nil {
 			return nil, e
 		}
-		return gh.ListFolders(c)
+		c, id, e := a.Credentials(ctx, s[0], "github")
+		if e != nil {
+			return nil, e
+		}
+		r, e := gh.ListFolders(ctx, c.Token, s[1], s[2], s[3])
+		a.Observe(id, "github", e)
+		return r, e
 	})
-	add("pullFromGitHub", func(a []js.Value) (any, error) {
-		c, e := config(a)
+	add("checkGithubLocation", func(ctx context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 4)
 		if e != nil {
 			return nil, e
 		}
-		p, e := arg(a, 1)
-		if e != nil {
-			return nil, e
-		}
-		return gh.Pull(c, p)
+		return w.CheckGithubLocation(ctx, gh, s[0], s[1], s[2], s[3])
 	})
-	add("pushToGitHub", func(a []js.Value) (any, error) {
-		c, e := config(a)
+	add("setLocation", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 2)
 		if e != nil {
 			return nil, e
 		}
-		id, e := arg(a, 1)
+		var l provider.Location
+		if e = decode(s[1], &l); e != nil {
+			return nil, e
+		}
+		return w.SetLocation(s[0], l)
+	})
+	add("syncSession", func(ctx context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 2)
 		if e != nil {
 			return nil, e
 		}
-		return gh.Push(c, id)
+		return w.Sync(ctx, s[0], s[1])
+	})
+	add("resolveConflict", func(ctx context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 2)
+		if e != nil {
+			return nil, e
+		}
+		return w.ResolveConflict(ctx, s[0], s[1])
+	})
+	add("listRemote", func(ctx context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
+		if e != nil {
+			return nil, e
+		}
+		var l provider.Location
+		if e = decode(s, &l); e != nil {
+			return nil, e
+		}
+		return w.ListRemote(ctx, l)
+	})
+	add("importRemote", func(ctx context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
+		if e != nil {
+			return nil, e
+		}
+		var l provider.Location
+		if e = decode(s, &l); e != nil {
+			return nil, e
+		}
+		return w.ImportRemote(ctx, l)
+	})
+	add("getSettings", func(context.Context, []js.Value) (any, error) { return w.GetSettings() })
+	add("setSettings", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
+		if e != nil {
+			return nil, e
+		}
+		var settings workspace.Settings
+		if e = decode(s, &settings); e != nil {
+			return nil, e
+		}
+		return w.SetSettings(settings)
 	})
 	js.Global().Set("drawvault", api)
-	// Deprecated alias for one release, for existing console snippets.
 	js.Global().Set("goexcali", api)
 	select {}
 }

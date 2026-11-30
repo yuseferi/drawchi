@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ArrowDownToLine, ChevronLeft, FilePenLine, GitBranch, MoreHorizontal, Pencil, Plus, RefreshCw, Tag, Trash2 } from 'lucide-react';
-import type { RemoteFile, SessionMeta } from '../types/drawvault';
+import { ArrowDownToLine, ChevronLeft, FilePenLine, MoreHorizontal, Pencil, Plus, RefreshCw, Tag, Trash2 } from 'lucide-react';
+import type { Location, RemoteEntry, SessionMeta } from '../types/drawvault';
 import { StatusBadge } from './TopBar';
 
 function timeAgo(value: string) {
@@ -14,11 +14,12 @@ function timeAgo(value: string) {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-export default function Sidebar({ sessions, tags, filter, onFilter, onEditTags, activeId, remote, configured, repoLabel, collapsed, busy, onToggle, onNew, onSelect, onRename, onDelete, onPull, onRefresh, onSettings }: {
-  sessions: SessionMeta[]; activeId?: string; remote: RemoteFile[]; configured: boolean; repoLabel: string; collapsed: boolean; busy: boolean;
+export interface LibraryGroup { key: string; location: Location; label: string; entries: RemoteEntry[] }
+export default function Sidebar({ sessions, tags, filter, onFilter, onEditTags, activeId, groups, collapsed, busy, onToggle, onNew, onSelect, onRename, onDelete, onImport, onImportDrive, onRefresh, onSettings }: {
+  sessions: SessionMeta[]; activeId?: string; groups: LibraryGroup[]; collapsed: boolean; busy: boolean;
   tags: { tag: string; count: number }[]; filter: string[]; onFilter: (tags: string[]) => void; onEditTags: (id: string) => void;
   onToggle: () => void; onNew: () => void; onSelect: (id: string) => void; onRename: (id: string, title: string) => void; onDelete: (id: string) => void;
-  onPull: (path: string) => void; onRefresh: () => void; onSettings: () => void;
+  onImport: (entry: RemoteEntry) => void; onImportDrive: (location: Location) => void; onRefresh: () => void; onSettings: () => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -42,8 +43,8 @@ export default function Sidebar({ sessions, tags, filter, onFilter, onEditTags, 
           {menu === session.id && <div className="item-menu" onKeyDown={(e) => { if (e.key === 'Escape') setMenu(null); }}><button onClick={() => { setDraft(session.title); setEditing(session.id); setMenu(null); }}><Pencil size={14}/> Rename</button><button onClick={() => { setMenu(null); onEditTags(session.id); }}><Tag size={14}/> Edit tags</button><button className="danger" onClick={() => { setMenu(null); if (window.confirm(`Delete “${session.title}”? This cannot be undone.`)) onDelete(session.id); }}><Trash2 size={14}/> Delete</button></div>}
         </div>)}
       </div>
-      <div className="section-heading repo-heading"><span>GITHUB REPOSITORY</span><button className="icon-button tiny-button" onClick={onRefresh} disabled={!configured || busy} title="Refresh remote files" aria-label="Refresh remote files"><RefreshCw size={14}/></button></div>
-      {configured ? <><div className="repo-label"><GitBranch size={15}/><span>{repoLabel}</span></div><div className="remote-list">{remote.length ? remote.map((file) => <button className="remote-item" key={file.path} onClick={() => onPull(file.path)} disabled={busy} title={`Pull ${file.path}`}><FilePenLine size={15}/><span>{file.name}</span><ArrowDownToLine size={14}/></button>) : <p className="sidebar-empty remote-empty">No remote drawings found.</p>}</div></> : <div className="connect-card"><div className="connect-icon"><GitBranch size={17}/></div><strong>Keep ideas in sync</strong><p>Connect a repository to save and share your drawings.</p><button onClick={onSettings}>Connect GitHub <span>↗</span></button></div>}
+      <div className="section-heading repo-heading"><span>LIBRARY</span><button className="icon-button tiny-button" onClick={onRefresh} disabled={!groups.length || busy} title="Refresh library" aria-label="Refresh library"><RefreshCw size={14}/></button></div>
+      {groups.length ? groups.map(group => <details className="library-group" key={group.key} open><summary title={group.label}>{group.label}</summary><div className="remote-list">{group.entries.map(file => <button className="remote-item" key={file.location.fileId || file.location.path} onClick={() => onImport(file)} disabled={busy}><FilePenLine size={15}/><span>{file.name}</span><small>{file.linkedSessionId ? 'Open' : 'Import'}</small><ArrowDownToLine size={14}/></button>)}{group.entries.length === 0 && <p className="sidebar-empty remote-empty">No drawings found.</p>}{group.location.provider === 'gdrive' && <button className="text-button library-import" onClick={() => onImportDrive(group.location)}>Import from Drive…</button>}</div></details>) : <div className="connect-card"><strong>Your library awaits</strong><p>Connect a location to see your remote drawings here.</p><button onClick={onSettings}>Storage settings <span>↗</span></button></div>}
     </div>
     <div className="sidebar-footer"><span className="footer-orb"/><span>Made for visual thinking</span><span className="footer-spark">✳</span></div>
   </aside>;

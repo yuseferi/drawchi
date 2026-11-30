@@ -1,118 +1,124 @@
 # Bridge API reference
 
-The Go engine registers `window.drawvault` once the Wasm module starts. The contract lives in
-[`web/src/types/drawvault.d.ts`](../web/src/types/drawvault.d.ts). If this page and that file
-disagree, the file wins.
+The Go engine registers `window.drawvault` once the Wasm module starts. The contract is
+[`web/src/types/drawvault.d.ts`](../web/src/types/drawvault.d.ts). If this page and that
+file disagree, the file wins. `window.goexcali` is a deprecated alias and will be removed
+in the next release.
 
-Every method returns a `Promise<Result<T>>` that resolves and never rejects for domain errors:
+Every method returns a `Promise<Result<T>>`. It resolves even for domain errors and never
+rejects:
 
 ```ts
-interface Result<T> { ok: boolean; data: T | null; error: string }
+interface Result<T> { ok: boolean; data: T | null; error: string; code: ErrorCode }
+type ErrorCode = "" | "auth_required" | "not_found" | "forbidden" | "rate_limited" | "network" | "invalid_input";
 ```
 
-String arguments are required. Passing a non-string returns
-`{ ok: false, error: "argument N must be a string" }`.
+`code` tells the UI how to react. For example, on `auth_required` it asks you to reconnect
+the account and then retries. `error` is the message to show.
 
-## Types
+## Core types
 
 ```ts
-type SyncStatus = "local" | "synced" | "modified";
+type SyncStatus   = "local" | "synced" | "modified" | "conflict";
+type ProviderKind = "browser" | "github" | "gdrive";
+
+interface Location {            // fields that don't apply to the provider are ""
+  provider: ProviderKind; accountId: string;
+  owner: string; repo: string; branch: string; path: string;       // github
+  fileId: string; folderId: string; folderName: string; name: string; // gdrive
+  rev: string;                  // last remote revision seen: blob sha / Drive file version
+  webUrl: string; label: string;
+}
 
 interface SessionMeta {
-  id: string;          // 32 hex chars, random
-  title: string;
-  createdAt: string;   // RFC 3339, UTC
-  updatedAt: string;   // RFC 3339, UTC
-  githubPath: string;  // "" until first push/pull, e.g. "diagrams/system-overview.excalidraw"
-  githubSha: string;   // last known blob sha, "" if none
-  syncStatus: SyncStatus;
-  tags: string[];      // normalized, sorted; [] when none
+  id: string; title: string; createdAt: string; updatedAt: string;
+  location: Location; syncStatus: SyncStatus; tags: string[];
+  githubPath: string; githubSha: string;   // deprecated mirrors of location.path / location.rev
+}
+interface Session extends SessionMeta { sceneJSON: string }
+
+interface Account {
+  id: string; provider: "github" | "gdrive";
+  login: string; displayName: string; avatarUrl: string; createdAt: string;
+  status: "ok" | "needs_auth" | "invalid";
 }
 
-interface Session extends SessionMeta { sceneJSON: string } // full .excalidraw document
-
-interface GithubConfig { token: string; owner: string; repo: string; branch: string; directory: string }
-
-interface RepoOption   { fullName: string; owner: string; name: string; private: boolean; defaultBranch: string; canPush: boolean; pushedAt: string }
-interface FolderOption { path: string; excalidrawCount: number } // path "" = repository root
-
-interface ConnectionCheck  { id: "token" | "repo" | "branch" | "write"; status: "pass" | "fail" | "warn" | "skip"; message: string; hint: string }
-interface ConnectionReport {
-  ok: boolean; login: string; repoFullName: string; private: boolean;
-  defaultBranch: string; branch: string; emptyRepo: boolean;
-  checks: ConnectionCheck[]; suggestedConfig: GithubConfig | null;
-}
-interface RemoteFile   { name: string; path: string; sha: string; size: number; htmlUrl: string }
-interface PushResult   { sha: string; commitUrl: string }
+interface SyncResult  { meta: SessionMeta; conflict: ConflictInfo | null; commitUrl: string }
+interface ConflictInfo { remoteRev: string; remoteModifiedAt: string; remoteWebUrl: string }
+interface RemoteEntry  { name: string; location: Location; size: number; modifiedAt: string; linkedSessionId: string }
 ```
-
-## Engine
-
-| Method | Returns | Notes |
-|---|---|---|
-| `version()` | `string` | Release tag the engine was built from (for example `v0.2.0`), or `dev` for local builds |
 
 ## Sessions
 
 | Method | Returns | Notes |
 |---|---|---|
-| `listSessions()` | `SessionMeta[]` | Always an array, empty when there are no sessions |
-| `createSession(title)` | `Session` | Starts with an empty scene. Status `local` |
-| `loadSession(id)` | `Session` | Reads metadata from `localStorage` and the scene from IndexedDB |
-| `saveSession(id, sceneJSON)` | `SessionMeta` | Rejects JSON without `"type": "excalidraw"`. Sets `modified` if the session has a `githubSha` and the content changed |
-| `renameSession(id, newTitle)` | `SessionMeta` | Does not rename the remote file. `githubPath` stays as it is |
-| `setSessionTags(id, tagsJSON)` | `SessionMeta` | Replaces the tags with a JSON array of strings. Tags are trimmed and deduplicated ignoring case. Each must be 1–32 characters, with at most 20. A synced session becomes `modified` |
-| `listTags()` | `{ tag, count }[]` | Every tag in use, most used first |
-| `deleteSession(id)` | `null` | Removes the index entry and the IndexedDB scene. Never touches GitHub |
+| `version()` | `string` | Release tag, or `dev` for local builds |
+| `listSessions()` | `SessionMeta[]` | |
+| `createSession(title)` | `Session` | Location `browser`, status `local` |
+| `loadSession(id)` | `Session` | |
+| `saveSession(id, sceneJSON)` | `SessionMeta` | Rejects anything that is not an Excalidraw scene. `synced` becomes `modified`, and `conflict` stays `conflict` |
+| `renameSession(id, title)` | `SessionMeta` | Never moves the remote file |
+| `deleteSession(id)` | `null` | Never deletes the remote file |
+| `setSessionTags(id, tagsJSON)` | `SessionMeta` | 1–32 characters per tag, at most 20, deduplicated ignoring case |
+| `listTags()` | `{ tag, count }[]` | |
 
-## GitHub
-
-Each GitHub method takes the settings as a JSON string, so pass `JSON.stringify(config)`.
-The engine trims the token. `owner` may also be `owner/repo` or a github.com URL, and the engine
-splits it. An empty `branch` means the repository's default branch, and an empty `directory`
-means `diagrams`. Leading and trailing slashes in `directory` are trimmed.
-
-Failed requests come back as `ok: false` with a readable message and GitHub's original
-message in parentheses. For example: `repository acme/design not found or this token can't
-see it … (Not Found)`.
+## Accounts
 
 | Method | Returns | Notes |
 |---|---|---|
-| `getGithubConfig()` | `GithubConfig \| null` | `null` until settings are saved |
-| `setGithubConfig(configJSON)` | `null` | Normalizes the settings and saves them to `localStorage` |
-| `testConnection(configJSON)` | `ConnectionReport` | Runs the token, repository, branch, and write checks. `ok: true` whenever the checks ran; look at `data.ok` and `data.checks` for the outcome. `suggestedConfig` contains a corrected config, for example with the default branch, when there is a fix |
-| `listRepos(token)` | `RepoOption[]` | Repositories the token can access (`GET /user/repos`), most recently pushed first, up to about 300. Used to autocomplete the settings form |
-| `listBranches(configJSON)` | `string[]` | Default branch first, then alphabetical. `[]` for an empty repository |
-| `listFolders(configJSON)` | `FolderOption[]` | Every directory on the branch (recursive Git tree). Folders that contain `.excalidraw` files come first. `[]` for an empty repository |
-| `listRemoteFiles(configJSON)` | `RemoteFile[]` | `*.excalidraw` files directly in `directory` on `branch`. A missing folder gives `[]` |
-| `pullFromGitHub(configJSON, remotePath)` | `Session` | Creates a session, or updates the one already linked to `remotePath`. Status `synced` |
-| `pushToGitHub(configJSON, sessionId)` | `PushResult` | Creates or updates the file and stores the new sha. `commitUrl` links to the commit on github.com |
+| `listAccounts()` | `Account[]` | |
+| `connectGithub(token)` | `Account` | Validates the token with `GET /user`. Connecting the same login again replaces its token |
+| `setGoogleToken(accessToken, expiresInSec)` | `Account` | Takes a Google Identity Services token. The token stays **in memory only** |
+| `disconnectAccount(id)` | `null` | Sessions keep their location. Syncing them then returns `auth_required` |
+
+## GitHub pickers
+
+| Method | Returns |
+|---|---|
+| `listRepos(accountId)` | `RepoOption[]`: repos the token can access, most recently pushed first |
+| `listBranches(accountId, owner, repo)` | `string[]`: default branch first |
+| `listFolders(accountId, owner, repo, branch)` | `FolderOption[]`: folders that contain drawings first |
+| `checkGithubLocation(accountId, owner, repo, branch)` | `ConnectionReport`: token, repo, branch, and write checks, plus `suggestedBranch` |
+
+## Locations and sync
+
+| Method | Returns | Notes |
+|---|---|---|
+| `setLocation(sessionId, locationJSON)` | `SessionMeta` | Takes a partial location, see below. Status becomes `local` and nothing is written yet |
+| `syncSession(sessionId, "push" \| "pull")` | `SyncResult` | Push writes only if the remote is still at `location.rev`. Otherwise it returns `conflict` and writes nothing. Pull replaces the local scene and its tags |
+| `resolveConflict(sessionId, choice)` | `Session` | `keepMine` overwrites the remote, `takeTheirs` pulls, and `saveCopy` keeps your version as a new browser session (which it returns) and then pulls |
+| `listRemote(folderLocationJSON)` | `RemoteEntry[]` | `.excalidraw` files in a folder, each linked to a local session if one exists |
+| `importRemote(fileLocationJSON)` | `Session` | Creates a session from a file, or updates the session already linked to it |
+| `getSettings()` / `setSettings(json)` | `Settings` | `{ defaultLocation }` |
+
+Partial locations accepted by `setLocation`:
+
+```jsonc
+{ "provider": "github", "accountId": "…", "owner": "acme", "repo": "design", "branch": "", "path": "diagrams/" } // folder/ → slug(title).excalidraw
+{ "provider": "gdrive", "accountId": "…", "folderId": "1AbC…", "folderName": "Diagrams" }                       // name defaults to slug(title).excalidraw
+{ "provider": "gdrive", "accountId": "…", "fileId": "1XyZ…" }                                                   // link an existing Drive file
+{ "provider": "browser" }
+```
+
+An empty GitHub `branch` means the default branch. It is resolved on the first sync and
+stored.
 
 ## Example
 
-```ts
-const api = window.drawvault!;
-
-const created = await api.createSession("System overview");
-if (!created.ok) throw new Error(created.error);
-
-await api.saveSession(created.data!.id, JSON.stringify({
-  type: "excalidraw", version: 2, source: "my-script",
-  elements: [], appState: {}, files: {},
-}));
-
-const config = JSON.stringify({ token, owner: "acme", repo: "design", branch: "main", directory: "diagrams" });
-const pushed = await api.pushToGitHub(config, created.data!.id);
-console.log(pushed.ok ? pushed.data!.commitUrl : pushed.error);
+```js
+const api = window.drawvault;
+const acct = (await api.connectGithub(token)).data;
+const s = (await api.createSession("System overview")).data;
+await api.setLocation(s.id, JSON.stringify({ provider: "github", accountId: acct.id, owner: "acme", repo: "design", branch: "", path: "diagrams/" }));
+const r = await api.syncSession(s.id, "push");
+if (r.ok && r.data.conflict) await api.resolveConflict(s.id, "saveCopy");
+console.log(r.data?.commitUrl);
 ```
-
-The bridge is also handy for scripting from the browser devtools console, for example to
-bulk-import scenes.
 
 ## Adding a method
 
 1. Add it to `DrawvaultAPI` in `web/src/types/drawvault.d.ts`.
-2. Implement the logic in `internal/` with host tests.
-3. Register it in `cmd/wasm/main.go` with `add("name", func(a []js.Value) (any, error) { ... })`.
-   The `promise` helper handles the goroutine, the envelope, and panic recovery.
+2. Implement the logic in `internal/` with host tests. Storage backends implement
+   `provider.Provider` in [`internal/provider`](../internal/provider/provider.go).
+3. Register the method in `cmd/wasm/main.go`.
 4. Document it here.

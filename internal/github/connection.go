@@ -1,6 +1,7 @@
 package github
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -9,16 +10,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yuseferi/drawvault/internal/session"
+	"github.com/yuseferi/drawvault/internal/provider"
 )
 
 type apiError struct {
 	status  int
 	message string
 	text    string
+	cause   error
 }
 
 func (e *apiError) Error() string { return e.text }
+func (e *apiError) Unwrap() error { return e.cause }
 
 func permissionText(header string) string {
 	var permissions []string
@@ -44,7 +47,7 @@ func permissionText(header string) string {
 	return strings.Join(permissions, "; ")
 }
 
-func friendlyError(cfg session.Config, endpoint string, status int, message string, headers http.Header) error {
+func friendlyError(cfg config, endpoint string, status int, message string, headers http.Header) error {
 	lower := strings.ToLower(message)
 	var text string
 	switch {
@@ -52,7 +55,7 @@ func friendlyError(cfg session.Config, endpoint string, status int, message stri
 		text = "Couldn't reach api.github.com — check your connection or extensions blocking it"
 	case status == http.StatusUnauthorized:
 		text = "Token is invalid, expired, or revoked — create or update your token"
-	case status == http.StatusForbidden && (headers.Get("X-RateLimit-Remaining") == "0" || strings.Contains(lower, "rate limit")):
+	case status == http.StatusTooManyRequests || status == http.StatusForbidden && (headers.Get("X-RateLimit-Remaining") == "0" || strings.Contains(lower, "rate limit")):
 		text = "GitHub rate limit exceeded"
 		if seconds, err := strconv.ParseInt(headers.Get("X-RateLimit-Reset"), 10, 64); err == nil && seconds > 0 {
 			text += "; resets at " + time.Unix(seconds, 0).UTC().Format(time.RFC3339)
@@ -82,7 +85,20 @@ func friendlyError(cfg session.Config, endpoint string, status int, message stri
 	if message != "" {
 		text += " (" + message + ")"
 	}
-	return &apiError{status: status, message: message, text: text}
+	var cause error
+	switch {
+	case status == 0:
+		cause = provider.ErrNetwork
+	case status == http.StatusUnauthorized:
+		cause = provider.ErrAuthRequired
+	case status == http.StatusTooManyRequests || status == http.StatusForbidden && (headers.Get("X-RateLimit-Remaining") == "0" || strings.Contains(lower, "rate limit")):
+		cause = provider.ErrRateLimited
+	case status == http.StatusForbidden:
+		cause = provider.ErrForbidden
+	case status == http.StatusNotFound:
+		cause = provider.ErrNotFound
+	}
+	return &apiError{status: status, message: message, text: text, cause: cause}
 }
 
 func isBranchError(err error) bool {
@@ -105,17 +121,17 @@ type repository struct {
 	DefaultBranch string `json:"default_branch"`
 }
 
-func (c *Client) getRepository(cfg session.Config) (repository, error) {
+func (c *Client) getRepository(ctx context.Context, cfg config) (repository, error) {
 	var repo repository
-	_, err := c.request(cfg, http.MethodGet, repoPath(cfg), nil, &repo)
+	_, err := c.request(ctx, cfg, http.MethodGet, repoPath(cfg), nil, &repo)
 	return repo, err
 }
 
-func (c *Client) resolveBranch(cfg session.Config) (session.Config, error) {
+func (c *Client) resolveBranch(ctx context.Context, cfg config) (config, error) {
 	if cfg.Branch != "" {
 		return cfg, nil
 	}
-	repo, err := c.getRepository(cfg)
+	repo, err := c.getRepository(ctx, cfg)
 	if err != nil {
 		return cfg, err
 	}
@@ -126,15 +142,15 @@ func (c *Client) resolveBranch(cfg session.Config) (session.Config, error) {
 	return cfg, nil
 }
 
-func (c *Client) withDefaultBranch(cfg session.Config, err error) error {
+func (c *Client) withDefaultBranch(ctx context.Context, cfg config, err error) error {
 	if !isBranchError(err) {
 		return err
 	}
-	repo, lookupErr := c.getRepository(cfg)
+	repo, lookupErr := c.getRepository(ctx, cfg)
 	if lookupErr != nil || repo.DefaultBranch == "" {
 		return err
 	}
-	return fmt.Errorf("%s; use the default branch %s", err, repo.DefaultBranch)
+	return fmt.Errorf("use the default branch %s: %w", repo.DefaultBranch, err)
 }
 
 type ConnectionCheck struct {
@@ -145,6 +161,7 @@ type ConnectionCheck struct {
 }
 
 type ConnectionReport struct {
+	TokenRejected   bool              `json:"-"`
 	OK              bool              `json:"ok"`
 	Login           string            `json:"login"`
 	RepoFullName    string            `json:"repoFullName"`
@@ -153,13 +170,13 @@ type ConnectionReport struct {
 	Branch          string            `json:"branch"`
 	EmptyRepo       bool              `json:"emptyRepo"`
 	Checks          []ConnectionCheck `json:"checks"`
-	SuggestedConfig *session.Config   `json:"suggestedConfig"`
+	SuggestedBranch string            `json:"suggestedBranch"`
 }
 
-func (c *Client) TestConnection(input session.Config) (report ConnectionReport, err error) {
-	cfg := session.NormalizeConfig(input)
-	if cfg.Token == "" || cfg.Owner == "" || cfg.Repo == "" {
-		return report, errors.New("GitHub token, owner, and repository are required")
+func (c *Client) Check(ctx context.Context, token, owner, repoName, branch string) (report ConnectionReport, err error) {
+	cfg := normalizeConfig(config{Token: token, Owner: owner, Repo: repoName, Branch: branch})
+	if err := validateDiscoveryConfig(cfg, true); err != nil {
+		return report, err
 	}
 	report = ConnectionReport{OK: true, Branch: cfg.Branch, Checks: []ConnectionCheck{
 		{ID: "token", Status: "skip", Message: "Skipped because a previous check failed"},
@@ -167,12 +184,6 @@ func (c *Client) TestConnection(input session.Config) (report ConnectionReport, 
 		{ID: "branch", Status: "skip", Message: "Skipped because a previous check failed"},
 		{ID: "write", Status: "skip", Message: "Skipped because a previous check failed"},
 	}}
-	defer func() {
-		if cfg != input {
-			suggested := cfg
-			report.SuggestedConfig = &suggested
-		}
-	}()
 	fail := func(i int, message, hint string) {
 		report.OK = false
 		report.Checks[i] = ConnectionCheck{ID: report.Checks[i].ID, Status: "fail", Message: message, Hint: hint}
@@ -183,8 +194,9 @@ func (c *Client) TestConnection(input session.Config) (report ConnectionReport, 
 	var user struct {
 		Login string `json:"login"`
 	}
-	if _, err := c.request(cfg, http.MethodGet, "/user", nil, &user); err != nil {
+	if _, err := c.request(ctx, cfg, http.MethodGet, "/user", nil, &user); err != nil {
 		fail(0, "Could not authenticate token", err.Error())
+		report.TokenRejected = errors.Is(err, provider.ErrAuthRequired)
 		return report, nil
 	}
 	if user.Login == "" {
@@ -193,7 +205,7 @@ func (c *Client) TestConnection(input session.Config) (report ConnectionReport, 
 	}
 	report.Login = user.Login
 	pass(0, "Signed in as "+user.Login)
-	repo, err := c.getRepository(cfg)
+	repo, err := c.getRepository(ctx, cfg)
 	if err != nil {
 		hint := err.Error()
 		if !strings.EqualFold(cfg.Owner, user.Login) {
@@ -208,25 +220,25 @@ func (c *Client) TestConnection(input session.Config) (report ConnectionReport, 
 		visibility = "private"
 	}
 	pass(1, fmt.Sprintf("%s (%s), default branch %s", repo.FullName, visibility, repo.DefaultBranch))
-	branch := cfg.Branch
-	if branch == "" {
-		branch = repo.DefaultBranch
+	checkedBranch := cfg.Branch
+	if checkedBranch == "" {
+		checkedBranch = repo.DefaultBranch
 	}
-	report.Branch = branch
-	if branch == "" {
+	report.Branch = checkedBranch
+	if checkedBranch == "" {
 		fail(2, "Could not determine the default branch", "Specify a branch or check the repository settings")
 		return report, nil
 	}
-	status, branchErr := c.request(cfg, http.MethodGet, repoPath(cfg)+"/branches/"+url.PathEscape(branch), nil, nil)
+	status, branchErr := c.request(ctx, cfg, http.MethodGet, repoPath(cfg)+"/branches/"+url.PathEscape(checkedBranch), nil, nil)
 	if branchErr != nil {
 		if status != http.StatusNotFound {
-			fail(2, "Could not check branch "+branch, branchErr.Error())
+			fail(2, "Could not check branch "+checkedBranch, branchErr.Error())
 			return report, nil
 		}
-		status, commitsErr := c.request(cfg, http.MethodGet, repoPath(cfg)+"/commits?per_page=1", nil, nil)
+		status, commitsErr := c.request(ctx, cfg, http.MethodGet, repoPath(cfg)+"/commits?per_page=1", nil, nil)
 		if status == http.StatusConflict {
 			report.EmptyRepo = true
-			report.Checks[2] = ConnectionCheck{ID: "branch", Status: "warn", Message: "Repository is empty; first push will create " + branch}
+			report.Checks[2] = ConnectionCheck{ID: "branch", Status: "warn", Message: "Repository is empty; first push will create " + checkedBranch}
 			report.Checks[3] = ConnectionCheck{ID: "write", Status: "skip", Message: "Verified on first push"}
 			return report, nil
 		}
@@ -237,13 +249,13 @@ func (c *Client) TestConnection(input session.Config) (report ConnectionReport, 
 		hint := "Check the branch name"
 		if repo.DefaultBranch != "" {
 			hint = "Use the default branch " + repo.DefaultBranch
-			cfg.Branch = repo.DefaultBranch
+			report.SuggestedBranch = repo.DefaultBranch
 		}
-		fail(2, "Branch "+branch+" doesn't exist", hint)
+		fail(2, "Branch "+checkedBranch+" doesn't exist", hint)
 		return report, nil
 	}
-	pass(2, "Branch "+branch+" exists")
-	status, writeErr := c.request(cfg, http.MethodPost, repoPath(cfg)+"/git/blobs", map[string]string{"content": "drawvault connection check", "encoding": "utf-8"}, nil)
+	pass(2, "Branch "+checkedBranch+" exists")
+	status, writeErr := c.request(ctx, cfg, http.MethodPost, repoPath(cfg)+"/git/blobs", map[string]string{"content": "drawvault connection check", "encoding": "utf-8"}, nil)
 	if writeErr != nil {
 		if status == http.StatusForbidden {
 			var apiErr *apiError

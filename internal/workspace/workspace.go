@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -137,6 +138,44 @@ func (w *Workspace) getSettings() (Settings, error) {
 func (w *Workspace) SetSettings(s Settings) (Settings, error) {
 	w.settingsMu.Lock()
 	defer w.settingsMu.Unlock()
+	return w.setSettings(s)
+}
+
+// PatchSettings applies a partial update: only keys present in patchJSON change, so two
+// settings controls changed in quick succession can't overwrite each other. The read, merge
+// and write happen under one lock. "defaultLocation": null clears the default.
+func (w *Workspace) PatchSettings(patchJSON string) (Settings, error) {
+	var patch map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(patchJSON), &patch); err != nil || patch == nil {
+		return Settings{}, invalid("settings must be a JSON object")
+	}
+	w.settingsMu.Lock()
+	defer w.settingsMu.Unlock()
+	s, err := w.getSettings()
+	if err != nil {
+		return Settings{}, err
+	}
+	for key, raw := range patch {
+		var e error
+		switch key {
+		case "autoSync":
+			e = json.Unmarshal(raw, &s.AutoSync)
+		case "autoSyncDelaySec":
+			e = json.Unmarshal(raw, &s.AutoSyncDelaySec)
+		case "previewFormat":
+			e = json.Unmarshal(raw, &s.PreviewFormat)
+		case "defaultLocation":
+			var l *provider.Location
+			if e = json.Unmarshal(raw, &l); e == nil {
+				s.DefaultLocation = l
+			}
+		default:
+			return Settings{}, invalid("unknown setting " + strconv.Quote(key))
+		}
+		if e != nil {
+			return Settings{}, invalid("invalid value for " + key)
+		}
+	}
 	return w.setSettings(s)
 }
 func (w *Workspace) setSettings(s Settings) (Settings, error) {
@@ -314,8 +353,11 @@ func (w *Workspace) backend(ctx context.Context, l *provider.Location) (provider
 	l.AccountID = id
 	return p, c, e
 }
-func (w *Workspace) observe(l provider.Location, e error) {
-	w.Accounts.Observe(l.AccountID, l.Provider, e)
+
+// observe reports a provider error for the credentials that were actually used, so an
+// authorization failure from an older token can't invalidate a token connected since.
+func (w *Workspace) observe(l provider.Location, c provider.Credentials, e error) {
+	w.Accounts.ObserveToken(l.AccountID, l.Provider, c.Token, e)
 }
 
 // CheckGithubLocation preserves the diagnostic report while recording a rejected token.
@@ -371,7 +413,7 @@ func (w *Workspace) push(ctx context.Context, s session.Session, force bool) (Sy
 		}
 	}
 	r, e := p.Write(ctx, c, s.Location, data, s.Location.Rev, force, "chore(diagram): update "+s.Title+" via drawvault")
-	w.observe(s.Location, e)
+	w.observe(s.Location, c, e)
 	var conflict *provider.ConflictError
 	if errors.As(e, &conflict) {
 		info := ConflictInfo{conflict.RemoteRev, conflict.RemoteModifiedAt, conflict.RemoteWebURL}
@@ -409,7 +451,7 @@ func (w *Workspace) pull(ctx context.Context, s session.Session) (session.Sessio
 	// A first Drive push can conflict with an existing filename before its ID is known.
 	if loc.Provider == "gdrive" && loc.FileID == "" {
 		entries, err := p.List(ctx, c, loc)
-		w.observe(loc, err)
+		w.observe(loc, c, err)
 		if err != nil {
 			return session.Session{}, err
 		}
@@ -426,7 +468,7 @@ func (w *Workspace) pull(ctx context.Context, s session.Session) (session.Sessio
 		}
 	}
 	f, e := p.Read(ctx, c, loc)
-	w.observe(s.Location, e)
+	w.observe(s.Location, c, e)
 	if e != nil {
 		return session.Session{}, e
 	}
@@ -441,7 +483,8 @@ func (w *Workspace) pull(ctx context.Context, s session.Session) (session.Sessio
 	if e != nil {
 		return session.Session{}, e
 	}
-	out, e := w.Sessions.ReplaceRemote(s.ID, label(f.Location), string(f.Data), tags)
+	// The session may have been edited or moved while the read was in flight.
+	out, e := w.Sessions.ReplaceRemoteIf(s.ID, &session.Expect{Location: s.Location, Scene: s.SceneJSON}, label(f.Location), string(f.Data), tags)
 	if e == nil {
 		w.clear(s.ID)
 	}
@@ -506,7 +549,7 @@ func (w *Workspace) ListRemote(ctx context.Context, l provider.Location) ([]Remo
 		return nil, e
 	}
 	entries, e := p.List(ctx, c, l)
-	w.observe(l, e)
+	w.observe(l, c, e)
 	if e != nil {
 		return nil, e
 	}
@@ -528,7 +571,15 @@ func (w *Workspace) ListRemote(ctx context.Context, l provider.Location) ([]Remo
 	}
 	return out, nil
 }
-func (w *Workspace) ImportRemote(ctx context.Context, l provider.Location) (session.Session, error) {
+
+// ErrUnsynced is returned by ImportRemote when the file is linked to a session with local
+// changes that importing would discard.
+var ErrUnsynced = fmt.Errorf("this file is linked to a drawing with unsynced changes; sync it first or import with replace: %w", provider.ErrInvalidInput)
+
+// ImportRemote creates a session from a remote file, or refreshes the session already linked
+// to it. A linked session that is modified or in conflict is only replaced when replace is
+// true; otherwise ErrUnsynced is returned and nothing changes.
+func (w *Workspace) ImportRemote(ctx context.Context, l provider.Location, replace ...bool) (session.Session, error) {
 	w.vaultMu.Lock()
 	defer w.vaultMu.Unlock()
 	if strings.HasSuffix(l.Path, ".excalidraw.enc") || strings.HasSuffix(l.Name, ".excalidraw.enc") {
@@ -544,7 +595,7 @@ func (w *Workspace) ImportRemote(ctx context.Context, l provider.Location) (sess
 		return session.Session{}, e
 	}
 	f, e := p.Read(ctx, c, l)
-	w.observe(l, e)
+	w.observe(l, c, e)
 	if e != nil {
 		return session.Session{}, e
 	}
@@ -578,5 +629,13 @@ func (w *Workspace) ImportRemote(ctx context.Context, l provider.Location) (sess
 		name = strings.TrimSuffix(strings.TrimSuffix(name, ".enc"), ".excalidraw")
 		return w.Sessions.ImportRemote(name, label(f.Location), string(f.Data), tags)
 	}
-	return w.Sessions.ReplaceRemote(id, label(f.Location), string(f.Data), tags)
+	current, e := w.Sessions.Load(id)
+	if e != nil {
+		return session.Session{}, e
+	}
+	force := len(replace) > 0 && replace[0]
+	if !force && (current.SyncStatus == "modified" || current.SyncStatus == "conflict") {
+		return session.Session{}, ErrUnsynced
+	}
+	return w.Sessions.ReplaceRemoteIf(id, &session.Expect{Location: current.Location, Scene: current.SceneJSON}, label(f.Location), string(f.Data), tags)
 }

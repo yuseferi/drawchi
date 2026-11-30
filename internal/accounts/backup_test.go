@@ -35,8 +35,17 @@ func TestBackupTokensAndDedupe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Even a newer backup must not replace a working token: backup tokens are unverified.
 	out, _ = s.ExportBackup()
-	if out[0].Token != "backup" || len(out) != 2 {
+	if out[0].Token != "local" || len(out) != 2 {
+		t.Fatal(out)
+	}
+	// It may fill in an account whose token was rejected.
+	s.invalid[local.ID] = true
+	if _, _, err = s.ImportBackup(input, "2099-01-01T00:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ = s.ExportBackup(); out[0].Token != "backup" {
 		t.Fatal(out)
 	}
 }

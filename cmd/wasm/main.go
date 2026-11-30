@@ -174,7 +174,11 @@ func main() {
 		if len(v) < 2 || v[1].Type() != js.TypeNumber || v[1].Float() <= 0 || v[1].Float() != float64(v[1].Int()) {
 			return nil, fmt.Errorf("invalid expiry: %w", provider.ErrInvalidInput)
 		}
-		return a.SetGoogleToken(ctx, s, v[1].Int())
+		expected := ""
+		if len(v) > 2 && v[2].Type() == js.TypeString {
+			expected = v[2].String()
+		}
+		return a.SetGoogleToken(ctx, s, v[1].Int(), expected)
 	})
 	add("disconnectAccount", func(_ context.Context, v []js.Value) (any, error) {
 		s, e := arg(v, 0)
@@ -274,7 +278,8 @@ func main() {
 		if e = decode(s, &l); e != nil {
 			return nil, e
 		}
-		return w.ImportRemote(ctx, l)
+		replace := len(v) > 1 && v[1].Type() == js.TypeBoolean && v[1].Bool()
+		return w.ImportRemote(ctx, l, replace)
 	})
 	add("listHistory", func(ctx context.Context, v []js.Value) (any, error) {
 		s, e := arg(v, 0)
@@ -382,11 +387,7 @@ func main() {
 		if e != nil {
 			return nil, e
 		}
-		var settings workspace.Settings
-		if e = decode(s, &settings); e != nil {
-			return nil, e
-		}
-		return w.SetSettings(settings)
+		return w.PatchSettings(s)
 	})
 	js.Global().Set("drawvault", api)
 	js.Global().Set("goexcali", api)

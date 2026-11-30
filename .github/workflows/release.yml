@@ -40,20 +40,39 @@ jobs:
         id: version
         env:
           REQUESTED: ${{ github.event.inputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          version="${REQUESTED:-$(./scripts/next-version.sh)}"
+          # A tag without a GitHub release means an earlier run pushed the tag and then
+          # failed (the tag is pushed before GoReleaser runs). Resume that release instead of
+          # treating the tag as done.
+          resume=false
+          latest=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
+          if [ -n "$REQUESTED" ]; then
+            version="$REQUESTED"
+          elif [ -n "$latest" ] && ! gh release view "$latest" >/dev/null 2>&1; then
+            version="$latest"
+          else
+            version="$(./scripts/next-version.sh)"
+          fi
           if [ -z "$version" ]; then
             echo "No feat, fix, perf, or breaking commits since the last release; nothing to release."
           elif [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
             echo "Invalid release version: $version" >&2
             exit 1
           elif git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
-            echo "$version already exists; nothing to release."
-            version=""
+            if gh release view "$version" >/dev/null 2>&1; then
+              echo "$version is already released; nothing to do."
+              version=""
+            else
+              echo "$version is tagged but has no release; resuming it."
+              resume=true
+              git checkout -q "refs/tags/$version"
+            fi
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "resume=$resume" >> "$GITHUB_OUTPUT"
       - name: Tag
-        if: steps.version.outputs.version != ''
+        if: steps.version.outputs.version != '' && steps.version.outputs.resume != 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -75,6 +94,11 @@ jobs:
       - run: npm ci
         if: steps.version.outputs.version != ''
         working-directory: web
+      - name: Install Binaryen 132
+        if: steps.version.outputs.version != ''
+        run: |
+          npm install --prefix "$RUNNER_TEMP/binaryen" --no-save --no-package-lock binaryen@132.0.0
+          echo "$RUNNER_TEMP/binaryen/node_modules/.bin" >> "$GITHUB_PATH"
       - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
         if: steps.version.outputs.version != ''
         with:

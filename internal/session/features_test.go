@@ -171,3 +171,34 @@ func TestThumbnailRemoteAndRestore(t *testing.T) {
 		}
 	}
 }
+
+func TestReplaceImportIsAllOrNothing(t *testing.T) {
+	m := NewManager(NewMemoryStore(), NewMemoryStore())
+	keep, err := m.Create("Keep me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := BackupSession{Meta: Meta{ID: "abc", Title: "ok", CreatedAt: "2026-01-01T00:00:00Z", UpdatedAt: "2026-01-01T00:00:00Z"}, SceneJSON: DefaultScene}
+	for name, bad := range map[string]BackupSession{
+		"bad scene":  {Meta: Meta{ID: "x1", CreatedAt: good.Meta.CreatedAt, UpdatedAt: good.Meta.UpdatedAt}, SceneJSON: `{"type":"excalidraw","version":2,"elements":"bad"}`},
+		"path id":    {Meta: Meta{ID: "../etc", CreatedAt: good.Meta.CreatedAt, UpdatedAt: good.Meta.UpdatedAt}, SceneJSON: DefaultScene},
+		"control id": {Meta: Meta{ID: "a\x00b", CreatedAt: good.Meta.CreatedAt, UpdatedAt: good.Meta.UpdatedAt}, SceneJSON: DefaultScene},
+		"duplicate":  good,
+	} {
+		input := []BackupSession{good, bad}
+		if _, err := m.ImportSessions(input, true); err == nil {
+			t.Errorf("%s: replace import succeeded", name)
+		}
+		if _, err := m.Load(keep.ID); err != nil {
+			t.Fatalf("%s: existing session deleted: %v", name, err)
+		}
+	}
+	s, err := m.ImportSessions([]BackupSession{{Meta: Meta{ID: "p1", CreatedAt: good.Meta.CreatedAt, UpdatedAt: good.Meta.UpdatedAt, SyncStatus: "weird", Location: provider.Location{Provider: "ftp"}}, SceneJSON: DefaultScene}}, false)
+	if err != nil || s.Added != 1 {
+		t.Fatal(s, err)
+	}
+	got, _ := m.Load("p1")
+	if got.Location.Provider != "browser" || got.SyncStatus != "local" {
+		t.Fatalf("untrusted meta kept: %+v", got.Meta)
+	}
+}

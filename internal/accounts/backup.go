@@ -2,7 +2,6 @@ package accounts
 
 import (
 	"strings"
-	"time"
 )
 
 type BackupAccount struct {
@@ -48,7 +47,6 @@ func (s *Store) ImportBackup(input []BackupAccount, createdAt string) (int, map[
 	if err != nil {
 		return 0, nil, err
 	}
-	backupTime, _ := time.Parse(time.RFC3339Nano, createdAt)
 	aliases := map[string]string{}
 	count := 0
 	for _, v := range input {
@@ -76,12 +74,9 @@ func (s *Store) ImportBackup(input []BackupAccount, createdAt string) (int, map[
 			r = append(r, record{Account: Account{ID: v.ID, Provider: "github", Login: v.Login, DisplayName: v.DisplayName, CreatedAt: createdAt}, Token: v.Token, TokenUpdatedAt: createdAt})
 		} else {
 			aliases[v.ID] = r[i].ID
-			stamp := r[i].TokenUpdatedAt
-			if stamp == "" {
-				stamp = r[i].CreatedAt
-			}
-			localTime, _ := time.Parse(time.RFC3339Nano, stamp)
-			if v.Token != "" && (r[i].Token == "" || (!backupTime.IsZero() && backupTime.After(localTime))) {
+			// A token from a backup file is unverified. Only use it to fill an account that has no
+			// working token here; never replace a current, valid one.
+			if v.Token != "" && (r[i].Token == "" || s.invalid[r[i].ID]) {
 				r[i].Token = v.Token
 				r[i].TokenUpdatedAt = createdAt
 				delete(s.invalid, r[i].ID)

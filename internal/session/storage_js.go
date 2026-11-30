@@ -9,20 +9,39 @@ import (
 
 type LocalStorage struct{}
 
+// jsCall runs a localStorage call and turns a thrown JavaScript exception (for example
+// QuotaExceededError when storage is full) into a Go error, so callers' rollback paths run
+// instead of the panic unwinding past them.
+func jsCall(fn func() js.Value) (v js.Value, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			if jsErr, ok := r.(js.Error); ok {
+				err = fmt.Errorf("browser storage: %s", jsErr.Get("message").String())
+				return
+			}
+			err = fmt.Errorf("browser storage: %v", r)
+		}
+	}()
+	return fn(), nil
+}
+
 func (LocalStorage) Get(key string) (string, error) {
-	v := js.Global().Get("localStorage").Call("getItem", key)
+	v, err := jsCall(func() js.Value { return js.Global().Get("localStorage").Call("getItem", key) })
+	if err != nil {
+		return "", err
+	}
 	if v.IsNull() || v.IsUndefined() {
 		return "", nil
 	}
 	return v.String(), nil
 }
 func (LocalStorage) Set(key, value string) error {
-	js.Global().Get("localStorage").Call("setItem", key, value)
-	return nil
+	_, err := jsCall(func() js.Value { return js.Global().Get("localStorage").Call("setItem", key, value) })
+	return err
 }
 func (LocalStorage) Delete(key string) error {
-	js.Global().Get("localStorage").Call("removeItem", key)
-	return nil
+	_, err := jsCall(func() js.Value { return js.Global().Get("localStorage").Call("removeItem", key) })
+	return err
 }
 
 type IndexedDB struct{}

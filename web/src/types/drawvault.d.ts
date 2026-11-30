@@ -225,7 +225,9 @@ export interface DrawvaultAPI {
   // The UI obtains the token via Google Identity Services (scope drive.file) and hands it over.
   // First call creates the account (GET drive/v3/about for email/name/photo); later calls
   // with the same email refresh the in-memory token. expiresInSec from the GIS response.
-  setGoogleToken(accessToken: string, expiresInSec: number): Promise<Result<Account>>;
+  // expectedEmail (when reconnecting a known account): a token for a different Google account is
+  // rejected with invalid_input before anything is stored.
+  setGoogleToken(accessToken: string, expiresInSec: number, expectedEmail?: string): Promise<Result<Account>>;
   // Removes credentials. Sessions keep their location; syncing them returns code "auth_required".
   disconnectAccount(accountId: string): Promise<Result<null>>;
 
@@ -259,7 +261,10 @@ export interface DrawvaultAPI {
   // gdrive without folderId lists every .excalidraw file the app can see (drive.file scope: files it created or that were picked).
   listRemote(folderLocationJSON: string): Promise<Result<RemoteEntry[]>>;
   // Creates a session from a remote file, or updates and returns the session already linked to it.
-  importRemote(fileLocationJSON: string): Promise<Result<Session>>;
+  // If the file is linked to a session that is "modified" or "conflict", nothing changes and the
+  // result is invalid_input, unless replace is true. Also fails (invalid_input) if the linked
+  // session was edited or moved while the remote file was being read.
+  importRemote(fileLocationJSON: string, replace?: boolean): Promise<Result<Session>>;
 
   // ── History ─────────────────────────────────────────────────────────────────
   // Newest first, at most 50. Browser sessions and never-synced sessions -> [].
@@ -335,6 +340,8 @@ export interface DrawvaultAPI {
 
   // ── Settings ────────────────────────────────────────────────────────────────
   getSettings(): Promise<Result<Settings>>;
+  // Partial update: only keys present in settingsJSON change; others keep their stored values.
+  // "defaultLocation": null clears it. Unknown keys -> invalid_input. Returns the full merged settings.
   setSettings(settingsJSON: string): Promise<Result<Settings>>;
 }
 

@@ -20,6 +20,9 @@ func (f *historyFake) History(context.Context, provider.Credentials, provider.Lo
 	return []provider.Revision{{ID: "latest"}, {ID: "old", Message: "old message"}}, nil
 }
 func (f *historyFake) ReadRevision(_ context.Context, _ provider.Credentials, _ provider.Location, id string) ([]byte, error) {
+	if id == "latest" {
+		return f.fake.data, nil
+	}
 	if id != "old" {
 		return nil, provider.ErrNotFound
 	}
@@ -35,6 +38,7 @@ func (f *historyFake) WriteSibling(_ context.Context, _ provider.Credentials, _ 
 
 func TestHistoryRestorePreview(t *testing.T) {
 	w, f, s := setup(t)
+	f.blobRev = true
 	ctx := context.Background()
 	h := &historyFake{fake: f}
 	w.providers["github"] = h
@@ -59,6 +63,11 @@ func TestHistoryRestorePreview(t *testing.T) {
 	r, err = w.ListHistory(ctx, s.ID)
 	if err != nil || len(r) != 2 || !r[0].Current || r[1].Current {
 		t.Fatal(r, err)
+	}
+	// Someone else pushed since: the newest commit is no longer what this session has.
+	f.data = []byte(`{"type":"excalidraw","version":2,"source":"teammate","elements":[],"appState":{},"files":{}}`)
+	if r, err = w.ListHistory(ctx, s.ID); err != nil || r[0].Current {
+		t.Fatal("newest revision marked current after a remote change", r, err)
 	}
 	content, err := w.LoadRevision(ctx, s.ID, "old")
 	if err != nil || content.Revision.Message != "old message" || strings.Contains(content.SceneJSON, "goexcali") || len(content.Tags) != 1 || content.Tags[0] != "Tag" {

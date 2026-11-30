@@ -8,6 +8,60 @@ Conventional Commit messages. Each release's notes are on the
 
 ## Unreleased
 
+### Fixed
+
+- **Drawing was blocked after choosing a tool** (in development builds since v0.8.0, never
+  released). Excalidraw's colour and style popovers were mistaken for app dialogs, which made
+  the canvas inert. The canvas also gets focus when a drawing opens, so the first stroke made
+  with a keyboard shortcut is saved.
+- **Settings:** changing one setting no longer resets the others. Updates are now partial and
+  atomic.
+- **No more silent data loss:**
+  - Edits made just before closing or reloading are saved, and you're warned while a save is
+    pending.
+  - **Pull latest**, **Restore**, and importing a linked file ask before replacing unsynced
+    work, and offer to keep a copy.
+  - A pull that finishes after you edited or moved the drawing changes nothing.
+  - An older failed save can't overwrite a newer one, and failed saves retry with backoff.
+  - Auto-sync no longer strands edits when you switch drawings, and it retries failed first
+    pushes.
+- **Restore from backup:**
+  - Replace mode is all-or-nothing, so a damaged backup can't wipe your drawings.
+  - Imported drawings are validated: ids, scene shape, a 64 MB limit, and unknown locations.
+  - A backup can't replace a working GitHub token.
+- **Accounts:**
+  - A late failure from an old GitHub token no longer disconnects a token you just
+    reconnected.
+  - A rejected Google token now offers **Reconnect**.
+  - Signing in with the wrong Google account is refused before anything is saved.
+  - Google sign-in no longer risks being blocked as a popup.
+- **Encryption:** turning it on or off can't leave tokens stored in plain text if the tab
+  closes midway. The next unlock repairs it.
+- **Storage:** a full browser storage now reports an error and undoes partial writes,
+  instead of failing half-way.
+- **Google Drive:** a read can't pair a file with the wrong version, rate limits (HTTP 429)
+  are recognised, the Drive picker no longer hangs on errors, and `.excalidraw.enc` files
+  can be picked.
+- **History:** **Current** now marks only the version you actually have.
+- **Keyboard and screen readers:**
+  - Dialogs keep focus, including one opened on top of another, and return it to whatever
+    opened them.
+  - ⌘K / Ctrl+K works while the canvas has focus.
+  - Enter in the command palette runs the focused command.
+- **Mobile:** the sidebar opens as a drawer above the canvas.
+- **Conflict dialog:** it names the drawing, even when that drawing isn't the one open.
+- **Offline:** the drawing fonts are cached for offline use.
+- **Releases:** a failed release resumes on the next run. Release builds are optimized like
+  CI. Manual Pages deploys accept only released tags.
+
+### Added
+
+- A warning when drawvault is open in more than one tab. The session list now stays in sync
+  across tabs.
+
+
+## v0.8.0
+
 ### Added
 
 - **MCP server for AI agents:** `drawvault mcp` lets Claude, Codex, OpenCode, Pi, and other

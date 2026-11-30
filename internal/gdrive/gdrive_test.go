@@ -81,7 +81,7 @@ func TestRead(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || calls != 2 || string(f.Data) != "drawing data" || f.ModifiedAt != "2026-01-02T03:04:05Z" || f.Location != (provider.Location{Provider: "gdrive", AccountID: "account", FileID: "file-id", FolderID: "folder", Name: "drawing.excalidraw", Rev: "22", WebURL: "https://drive/file"}) {
+			if err != nil || calls != 3 || string(f.Data) != "drawing data" || f.ModifiedAt != "2026-01-02T03:04:05Z" || f.Location != (provider.Location{Provider: "gdrive", AccountID: "account", FileID: "file-id", FolderID: "folder", Name: "drawing.excalidraw", Rev: "22", WebURL: "https://drive/file"}) {
 				t.Fatalf("Read = %+v, %v; calls=%d", f, err, calls)
 			}
 		})

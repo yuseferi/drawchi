@@ -4,14 +4,57 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
+
+	"github.com/yuseferi/drawvault/internal/provider"
 )
 
+// maxBackupScene bounds one imported scene (embedded images make scenes large, but a backup
+// is not a way to fill browser storage without limit).
+const maxBackupScene = 64 << 20
+
 func validBackupScene(scene string) bool {
-	var doc struct {
-		Type    string `json:"type"`
-		Version int    `json:"version"`
+	if len(scene) > maxBackupScene {
+		return false
 	}
-	return json.Unmarshal([]byte(scene), &doc) == nil && doc.Type == "excalidraw" && doc.Version == 2
+	var doc struct {
+		Type     string            `json:"type"`
+		Version  int               `json:"version"`
+		Elements []json.RawMessage `json:"elements"`
+	}
+	return json.Unmarshal([]byte(scene), &doc) == nil && doc.Type == "excalidraw" && doc.Version == 2 && doc.Elements != nil
+}
+
+// validBackupID accepts the ids drawvault generates (hex) and other simple identifiers, and
+// rejects anything that could confuse storage keys or the UI.
+func validBackupID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// sanitizeBackupMeta resets fields that drawvault can't trust from a file to safe values.
+func sanitizeBackupMeta(m Meta) Meta {
+	switch m.SyncStatus {
+	case "local", "synced", "modified", "conflict":
+	default:
+		m.SyncStatus = "local"
+	}
+	switch m.Location.Provider {
+	case "github", "gdrive":
+	default:
+		m.Location = provider.Location{Provider: "browser", Label: "This browser"}
+		m.SyncStatus = "local"
+	}
+	if len(m.Title) > 500 {
+		m.Title = m.Title[:500]
+	}
+	return m
 }
 
 type BackupSession struct {
@@ -75,11 +118,17 @@ func (m *Manager) ImportSessions(input []BackupSession, replace bool) (ImportSum
 		updated, dateErr := time.Parse(time.RFC3339Nano, v.Meta.UpdatedAt)
 		_, createdErr := time.Parse(time.RFC3339Nano, v.Meta.CreatedAt)
 		tags, tagErr := NormalizeTags(v.Meta.Tags)
-		if v.Meta.ID == "" || seen[v.Meta.ID] || dateErr != nil || createdErr != nil || tagErr != nil || !validBackupScene(v.SceneJSON) {
+		if !validBackupID(v.Meta.ID) || seen[v.Meta.ID] || dateErr != nil || createdErr != nil || tagErr != nil || !validBackupScene(v.SceneJSON) {
+			// Replace deletes everything not in the backup, so it must be all-or-nothing:
+			// a damaged backup must never wipe the workspace.
+			if replace {
+				return ImportSummary{}, fmt.Errorf("the backup contains an invalid or duplicate drawing (%q); nothing was replaced: %w", v.Meta.ID, provider.ErrInvalidInput)
+			}
 			summary.Skipped++
 			continue
 		}
 		seen[v.Meta.ID] = true
+		v.Meta = sanitizeBackupMeta(v.Meta)
 		v.Meta.Tags = tags
 		previous, exists := oldByID[v.Meta.ID]
 		if exists && !replace {

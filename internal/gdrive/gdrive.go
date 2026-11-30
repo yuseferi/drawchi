@@ -83,15 +83,26 @@ func (c *Client) Read(ctx context.Context, cred provider.Credentials, loc provid
 	if loc.FileID == "" {
 		return provider.File{}, fmt.Errorf("Google Drive file ID is required: %w", provider.ErrInvalidInput)
 	}
-	f, err := c.metadata(ctx, cred.Token, loc.FileID)
-	if err != nil {
-		return provider.File{}, err
+	// Metadata and content are separate requests. If the file changes in between, the bytes
+	// could belong to a newer version than the one recorded, so confirm the version is
+	// unchanged after downloading and retry a couple of times if it isn't.
+	for attempt := 0; ; attempt++ {
+		f, err := c.metadata(ctx, cred.Token, loc.FileID)
+		if err != nil {
+			return provider.File{}, err
+		}
+		data, err := c.request(ctx, cred.Token, http.MethodGet, c.apiBase+"/files/"+url.PathEscape(loc.FileID), url.Values{"alt": {"media"}}, "", nil)
+		if err != nil {
+			return provider.File{}, err
+		}
+		after, err := c.metadata(ctx, cred.Token, loc.FileID)
+		if err != nil {
+			return provider.File{}, err
+		}
+		if after.Version == f.Version || attempt == 2 {
+			return provider.File{Data: data, Location: resolveLocation(loc, after), ModifiedAt: after.ModifiedTime}, nil
+		}
 	}
-	data, err := c.request(ctx, cred.Token, http.MethodGet, c.apiBase+"/files/"+url.PathEscape(loc.FileID), url.Values{"alt": {"media"}}, "", nil)
-	if err != nil {
-		return provider.File{}, err
-	}
-	return provider.File{Data: data, Location: resolveLocation(loc, f), ModifiedAt: f.ModifiedTime}, nil
 }
 
 func (c *Client) metadata(ctx context.Context, token, id string) (driveFile, error) {
@@ -323,6 +334,8 @@ func apiError(status int, data []byte) error {
 		}
 	case http.StatusNotFound:
 		message, kind = "Google Drive file not found", provider.ErrNotFound
+	case http.StatusTooManyRequests:
+		message, kind = "Google Drive rate limit exceeded — try again in a minute", provider.ErrRateLimited
 	}
 	if envelope.Error.Message != "" {
 		message += " (" + envelope.Error.Message + ")"

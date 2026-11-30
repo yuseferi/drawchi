@@ -136,8 +136,24 @@ func (m *Manager) CompletePush(id string, original, loc provider.Location, scene
 	return items[i], nil
 }
 
+// ErrChangedMeanwhile reports that a session was edited or moved while a remote read was in
+// flight, so applying the remote content would silently discard that change.
+var ErrChangedMeanwhile = fmt.Errorf("the drawing changed while the remote version was loading; nothing was replaced: %w", provider.ErrInvalidInput)
+
+// Expect describes the session state a remote read started from.
+type Expect struct {
+	Location provider.Location
+	Scene    string
+}
+
 // ReplaceRemote replaces a session's content after reading a remote file.
 func (m *Manager) ReplaceRemote(id string, loc provider.Location, scene string, tags []string) (Session, error) {
+	return m.ReplaceRemoteIf(id, nil, loc, scene, tags)
+}
+
+// ReplaceRemoteIf is ReplaceRemote that first checks, under the manager lock, that the
+// session still has the expected location and scene. A nil expect skips the check.
+func (m *Manager) ReplaceRemoteIf(id string, expect *Expect, loc provider.Location, scene string, tags []string) (Session, error) {
 	if err := validateScene(scene); err != nil {
 		return Session{}, err
 	}
@@ -158,6 +174,9 @@ func (m *Manager) ReplaceRemote(id string, loc provider.Location, scene string, 
 	old, err := m.blobs.Get(blobKey(id))
 	if err != nil {
 		return Session{}, err
+	}
+	if expect != nil && (items[i].Location != expect.Location || old != expect.Scene) {
+		return Session{}, ErrChangedMeanwhile
 	}
 	if err = m.blobs.Delete(thumbnailKey(id)); err != nil {
 		return Session{}, err

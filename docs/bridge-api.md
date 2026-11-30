@@ -68,7 +68,7 @@ interface RemoteEntry  { name: string; location: Location; size: number; modifie
 |---|---|---|
 | `listAccounts()` | `Account[]` | |
 | `connectGithub(token)` | `Account` | Validates the token with `GET /user`. Connecting the same login again replaces its token |
-| `setGoogleToken(accessToken, expiresInSec)` | `Account` | Takes a Google Identity Services token. The token stays **in memory only** |
+| `setGoogleToken(accessToken, expiresInSec, expectedEmail?)` | `Account` | Takes a Google Identity Services token. The token stays **in memory only**. When reconnecting, pass `expectedEmail`: a token for a different account is rejected before anything is stored |
 | `disconnectAccount(id)` | `null` | Sessions keep their location. Syncing them then returns `auth_required` |
 
 ## GitHub pickers
@@ -88,8 +88,8 @@ interface RemoteEntry  { name: string; location: Location; size: number; modifie
 | `syncSession(sessionId, "push" \| "pull")` | `SyncResult` | Push writes only if the remote is still at `location.rev`. Otherwise it returns `conflict` and writes nothing. Pull replaces the local scene and its tags |
 | `resolveConflict(sessionId, choice)` | `Session` | `keepMine` overwrites the remote, `takeTheirs` pulls, and `saveCopy` keeps your version as a new browser session (which it returns) and then pulls |
 | `listRemote(folderLocationJSON)` | `RemoteEntry[]` | `.excalidraw` files in a folder, each linked to a local session if one exists |
-| `importRemote(fileLocationJSON)` | `Session` | Creates a session from a file, or updates the session already linked to it |
-| `getSettings()` / `setSettings(json)` | `Settings` | `{ defaultLocation }` |
+| `importRemote(fileLocationJSON, replace?)` | `Session` | Creates a session from a file, or updates the session already linked to it. If that session is `modified` or `conflict`, nothing changes (`invalid_input`) unless `replace` is `true` |
+| `getSettings()` / `setSettings(json)` | `Settings` | `setSettings` is a **partial** update: only the keys you send change, and `"defaultLocation": null` clears it. Unknown keys are rejected |
 
 Partial locations accepted by `setLocation`:
 

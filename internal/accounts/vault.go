@@ -74,7 +74,13 @@ func (s *Store) LockVault() (vault.Status, error) {
 func (s *Store) UnlockVault(passphrase string) (vault.Status, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.Vault.Unlock(passphrase)
+	st, err := s.Vault.Unlock(passphrase)
+	if err != nil {
+		return st, err
+	}
+	// Finish an enable or disable that was interrupted (tab closed, storage error) after the
+	// verifier and the account records got out of step.
+	return st, s.resealPlainTokens()
 }
 func (s *Store) requireBackupUnlocked() error {
 	st, err := s.Vault.Status()

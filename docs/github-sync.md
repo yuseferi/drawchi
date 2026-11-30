@@ -76,6 +76,10 @@ never silently overwrites a file it didn't write.
 
 Other behavior to know:
 
+- **Use one tab at a time.** Each tab runs its own engine over the same browser storage, so
+  editing the same drawing in two tabs can overwrite changes. drawvault warns when it's open
+  in another tab.
+
 - **Renaming a session doesn't move the file.** Use **Change location…** to save it under a
   new name.
 - **Deleting a session never deletes the remote file.**

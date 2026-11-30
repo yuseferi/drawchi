@@ -37,6 +37,12 @@ the files you pick. It cannot browse or read the rest of your Drive.
 
 ## Limits
 
+- **Conflict checks on Drive aren't atomic.** Before saving, drawvault checks that the file's
+  version hasn't changed since you last synced. Drive has no way to make the save itself
+  conditional, so if two people save within the same second or two, both saves can go
+  through and the later one wins. Drive keeps the earlier version as a revision, so you can
+  get it back from **History**. GitHub doesn't have this gap: it rejects the save itself.
+
 - Shared drives are not supported yet; use My Drive or folders shared with you.
 - Google loads its sign-in and picker scripts (`accounts.google.com`, `apis.google.com`)
   only when you choose Google Drive.

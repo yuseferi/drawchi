@@ -242,3 +242,120 @@ test('vault encrypts remote drawings and unlocks after reload', async ({ page, c
   await settings.getByRole('button', { name: 'Disable', exact: true }).click(); await settings.getByLabel('Current passphrase').fill('correct horse battery staple'); await settings.getByRole('button', { name: 'Disable encryption' }).click();
   await expect(settings.getByRole('alert')).toContainText(/encrypt/i, { timeout: 15000 });
 });
+
+test('settings trap focus and restore it after Escape', async ({ page, cloud }) => {
+  await open(page);
+  const trigger = page.getByRole('button', { name: 'Storage settings', exact: true }).last();
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Storage' });
+  for (let i = 0; i < 25; i++) {
+    await page.keyboard.press(i % 7 === 6 ? 'Shift+Tab' : 'Tab');
+    expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test('pagehide flushes pending canvas edits', async ({ page, cloud }) => {
+  await open(page); await create(page); await page.getByRole('radio', { name: 'Rectangle' }).check({ force: true }); await draw(page);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  await expect.poll(async () => page.evaluate(async () => {
+    const api = (window as any).drawvault; const meta = (await api.listSessions()).data[0];
+    return JSON.parse((await api.loadSession(meta.id)).data.sceneJSON).elements.length;
+  })).toBeGreaterThan(0);
+});
+
+async function makeUnsynced(page: Page) {
+  await page.evaluate(async () => {
+    const api = (window as any).drawvault; const meta = (await api.listSessions()).data[0];
+    const s = (await api.loadSession(meta.id)).data; const scene = JSON.parse(s.sceneJSON);
+    scene.source = 'unsynced-local-edit'; await api.saveSession(s.id, JSON.stringify(scene));
+  });
+  await page.reload(); await expect(page.locator('header').getByText('Modified')).toBeVisible();
+}
+
+test('pull latest over unsynced work asks first and can keep a copy', async ({ page, cloud }) => {
+  await open(page); await create(page); await github(page); await makeUnsynced(page);
+  await page.getByRole('button', { name: 'Pull latest' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Replace your unsynced changes?' });
+  await expect(confirm).toBeVisible();
+  await expect.poll(() => confirm.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await confirm.getByRole('button', { name: 'Keep a copy and replace' }).click();
+  await expect(page.getByRole('button', { name: /Untitled drawing \(local copy\)/ }).first()).toBeVisible();
+  const copies = await page.evaluate(async () => {
+    const api = (window as any).drawvault; const list = (await api.listSessions()).data;
+    const copy = list.find((s: any) => s.title.includes('(local copy)'));
+    return JSON.parse((await api.loadSession(copy.id)).data.sceneJSON).source;
+  });
+  expect(copies).toBe('unsynced-local-edit');
+});
+
+test('restoring over unsynced work focuses the confirmation above history', async ({ page, cloud }) => {
+  await open(page); await create(page); await github(page); await makeUnsynced(page);
+  await page.getByRole('button', { name: 'History' }).click();
+  const history = page.getByRole('dialog', { name: 'Version history' });
+  await history.locator('.revision-row').first().getByRole('button').click();
+  await history.getByRole('button', { name: 'Restore this version' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Replace your unsynced changes?' });
+  await expect(confirm).toBeVisible();
+  await expect.poll(() => confirm.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); expect(await confirm.evaluate((el) => el.contains(document.activeElement))).toBe(true); }
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toHaveCount(0);
+});
+
+test('command palette runs the command that has keyboard focus', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  const before = await page.evaluate(() => document.documentElement.dataset.theme);
+  await page.keyboard.press('ControlOrMeta+k');
+  const palette = page.getByRole('dialog', { name: /Search and command/ });
+  await expect(palette).toBeVisible();
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press('Tab');
+    if ((await page.evaluate(() => document.activeElement?.textContent || '')).includes('Toggle theme')) break;
+  }
+  expect(await page.evaluate(() => document.activeElement?.textContent || '')).toContain('Toggle theme');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).not.toBe(before);
+});
+
+async function savedElements(page: Page) {
+  return page.evaluate(async () => {
+    const api = (window as any).drawvault; const meta = (await api.listSessions()).data[0];
+    return JSON.parse((await api.loadSession(meta.id)).data.sceneJSON).elements.filter((e: any) => !e.isDeleted).length;
+  });
+}
+
+// Regression: Excalidraw's own popovers use role="dialog" aria-modal="true"; treating them as
+// app modals made the workspace inert, and the first stroke of a new drawing was never saved.
+test('the first stroke of a new drawing is saved, using the keyboard shortcut', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  await draw(page); // presses "r" and drags, without clicking the toolbar first
+  await expect.poll(() => savedElements(page)).toBe(1);
+  await page.reload(); await expect(page.locator('.excalidraw canvas.interactive')).toBeVisible();
+  await expect.poll(() => savedElements(page)).toBe(1);
+});
+
+test('choosing a tool opens its style panel without blocking the canvas', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  await page.getByRole('radio', { name: 'Rectangle' }).check({ force: true });
+  await expect(page.locator('[inert]')).toHaveCount(0);
+  const canvas = page.locator('.excalidraw canvas.interactive'); const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + 400, box.y + 300); await page.mouse.down(); await page.mouse.move(box.x + 520, box.y + 380, { steps: 8 }); await page.mouse.up();
+  await expect.poll(() => savedElements(page)).toBe(1);
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.getByRole('dialog', { name: /Search and command/ })).toBeVisible();
+});
+
+test('a second tab is warned and sees new drawings from the first', async ({ page, context, cloud }) => {
+  await open(page);
+  const second = await context.newPage(); await open(second);
+  const warning = /also open in another tab/;
+  await expect(page.getByText(warning)).toBeVisible();
+  await expect(second.getByText(warning)).toBeVisible();
+  await create(page);
+  await expect(second.getByRole('button', { name: /Untitled drawing/ }).first()).toBeVisible();
+  await second.close();
+  await expect(page.getByText(warning)).toHaveCount(0);
+});

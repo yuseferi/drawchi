@@ -69,7 +69,37 @@ func (s *Store) tokenPlain(token string) (string, error) {
 	if !st.Enabled || token == "" {
 		return token, nil
 	}
+	if !isSealed(token) {
+		// Left in plain text by an interrupted enable/disable; resealed on the next unlock.
+		return token, nil
+	}
 	return s.Vault.OpenToken(token)
+}
+
+// isSealed reports whether a stored token is a vault envelope rather than a raw token.
+// GitHub tokens never start with "{".
+func isSealed(token string) bool { return strings.HasPrefix(strings.TrimSpace(token), "{") }
+
+// resealPlainTokens encrypts any GitHub token still stored in plain text while the vault is
+// enabled (after an interrupted enable or disable). Call with s.mu held and the vault unlocked.
+func (s *Store) resealPlainTokens() error {
+	r, err := s.read()
+	if err != nil {
+		return err
+	}
+	changed := false
+	for i := range r {
+		if r[i].Provider == "github" && r[i].Token != "" && !isSealed(r[i].Token) {
+			if r[i].Token, err = s.Vault.SealToken(r[i].Token); err != nil {
+				return err
+			}
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return s.write(r)
 }
 func (s *Store) tokenStored(token string) (string, error) {
 	st, err := s.Vault.Status()
@@ -324,7 +354,11 @@ func (s *Store) mergeUnusableGithub(ctx context.Context, target, connectedToken 
 	}
 	return nil
 }
-func (s *Store) SetGoogleToken(ctx context.Context, token string, seconds int) (Account, error) {
+
+// SetGoogleToken connects or refreshes a Google account. If expectedEmail is given (reconnecting
+// a known account), a token for a different Google account is rejected before anything is
+// stored, so picking the wrong account in Google's popup can't create a second account.
+func (s *Store) SetGoogleToken(ctx context.Context, token string, seconds int, expectedEmail ...string) (Account, error) {
 	if strings.TrimSpace(token) == "" || seconds <= 0 {
 		return Account{}, fmt.Errorf("token and positive expiry required: %w", provider.ErrInvalidInput)
 	}
@@ -334,6 +368,9 @@ func (s *Store) SetGoogleToken(ctx context.Context, token string, seconds int) (
 	email, name, avatar, e := s.google.About(ctx, token)
 	if e != nil {
 		return Account{}, e
+	}
+	if len(expectedEmail) > 0 && expectedEmail[0] != "" && !strings.EqualFold(expectedEmail[0], email) {
+		return Account{}, fmt.Errorf("you signed in as %s, but this drawing uses %s. Sign in with %s: %w", email, expectedEmail[0], expectedEmail[0], provider.ErrInvalidInput)
 	}
 	return s.upsert("gdrive", email, name, avatar, token, time.Now().Add(time.Duration(seconds)*time.Second))
 }
@@ -537,10 +574,40 @@ func (s *Store) Credentials(ctx context.Context, id, kind string) (provider.Cred
 	return provider.Credentials{}, id, missingAccountError()
 }
 func (s *Store) Observe(id, kind string, err error) {
-	if kind == "github" && errors.Is(err, provider.ErrAuthRequired) {
-		s.mu.Lock()
-		s.invalid[s.canonical(id)] = true
-		s.mu.Unlock()
+	s.ObserveToken(id, kind, "", err)
+}
+
+// ObserveToken records an authorization failure seen while using token. GitHub accounts are
+// marked invalid; a Google token is dropped so the account reports needs_auth and the UI can
+// offer to reconnect. When token is non-empty, nothing happens if the account has been given
+// a different token since the request started.
+func (s *Store) ObserveToken(id, kind, token string, err error) {
+	if !errors.Is(err, provider.ErrAuthRequired) {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id = s.canonical(id)
+	switch kind {
+	case "github":
+		if token != "" {
+			r, e := s.read()
+			if e != nil {
+				return
+			}
+			for _, v := range r {
+				if v.ID == id && v.Provider == "github" {
+					if current, e := s.tokenPlain(v.Token); e == nil && current != token {
+						return
+					}
+				}
+			}
+		}
+		s.invalid[id] = true
+	case "gdrive":
+		if t, ok := s.tokens[id]; ok && (token == "" || t.token == token) {
+			delete(s.tokens, id)
+		}
 	}
 }
 func (s *Store) Disconnect(id string) error {

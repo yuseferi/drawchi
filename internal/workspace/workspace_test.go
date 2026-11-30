@@ -307,6 +307,8 @@ type fake struct {
 	rev     int
 	force   bool
 	message string
+	onRead  func() // test hook: runs during Read, simulating work that happens mid-request
+	blobRev bool   // use Git blob SHAs as revisions, like the real GitHub provider
 }
 
 func (*fake) Kind() string { return "github" }
@@ -314,6 +316,9 @@ func (*fake) User(context.Context, string) (string, string, string, error) {
 	return "alice", "Alice", "", nil
 }
 func (f *fake) Read(_ context.Context, _ provider.Credentials, l provider.Location) (provider.File, error) {
+	if f.onRead != nil {
+		f.onRead()
+	}
 	if f.rev == 0 {
 		return provider.File{}, provider.ErrNotFound
 	}
@@ -327,6 +332,9 @@ func (f *fake) Write(_ context.Context, _ provider.Credentials, l provider.Locat
 	}
 	f.rev++
 	l.Rev = fmt.Sprint(f.rev)
+	if f.blobRev {
+		l.Rev = gitBlobSHA(data)
+	}
 	if l.Branch == "" {
 		l.Branch = "main"
 	}

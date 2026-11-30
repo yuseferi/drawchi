@@ -52,8 +52,8 @@ export default defineConfig({
       workbox: {
         // Bundle fonts are part of the shell: they may load before the first SW
         // controls the page, so runtime caching alone would miss them offline.
-        globPatterns: ['**/*.{html,js,css,wasm,svg,png,webmanifest}', 'assets/*.woff2'],
-        globIgnores: ['fonts/**/*'],
+        globPatterns: ['**/*.{html,js,css,wasm,svg,png,webmanifest}', 'assets/*.woff2', 'fonts/{Excalifont,Nunito,Lilita,ComicShanns,Cascadia,Virgil,Liberation}/**/*.{woff,woff2,ttf}'],
+        globIgnores: ['fonts/Xiaolai/**/*'],
         maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/\/(?:about|privacy|terms)\.html(?:\?.*)?$/],

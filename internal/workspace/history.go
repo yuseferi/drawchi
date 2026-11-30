@@ -2,7 +2,9 @@ package workspace
 
 import (
 	"context"
+	"crypto/sha1"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 
@@ -43,19 +45,25 @@ func (w *Workspace) ListHistory(ctx context.Context, id string) ([]Revision, err
 		return nil, invalid("provider does not support history")
 	}
 	revisions, err := h.History(ctx, c, s.Location, 50)
-	w.observe(s.Location, err)
+	w.observe(s.Location, c, err)
 	if err != nil {
 		return nil, err
+	}
+	// Mark the revision the session was last synced to as current. GitHub history lists
+	// commits while the session stores the file's blob SHA, so compare the newest revision's
+	// content hash with that SHA (one extra read). Drive revisions don't map to the stored
+	// file version, so nothing is marked there rather than guessing.
+	currentIndex := -1
+	if len(revisions) > 0 && s.Location.Provider == "github" && (s.SyncStatus == "synced" || s.SyncStatus == "modified") {
+		if data, e := h.ReadRevision(ctx, c, s.Location, revisions[0].ID); e == nil && gitBlobSHA(data) == s.Location.Rev {
+			currentIndex = 0
+		}
 	}
 	for i, r := range revisions {
 		if i == 50 {
 			break
 		}
-		// GitHub stores a blob SHA, not a commit SHA; Drive stores a file version,
-		// not a revision ID. Approximate current as newest for non-conflicted synced
-		// sessions: remote changes since last sync can make this heuristic stale.
-		current := i == 0 && (s.SyncStatus == "synced" || s.SyncStatus == "modified")
-		out = append(out, Revision{r.ID, r.CreatedAt, r.Author, r.Message, r.Size, r.WebURL, current})
+		out = append(out, Revision{r.ID, r.CreatedAt, r.Author, r.Message, r.Size, r.WebURL, i == currentIndex})
 	}
 	return out, nil
 }
@@ -89,7 +97,7 @@ func (w *Workspace) loadRevision(ctx context.Context, s session.Session, revisio
 		return RevisionContent{}, invalid("provider does not support history")
 	}
 	data, err := h.ReadRevision(ctx, c, s.Location, revisionID)
-	w.observe(s.Location, err)
+	w.observe(s.Location, c, err)
 	if err != nil {
 		return RevisionContent{}, err
 	}
@@ -172,9 +180,17 @@ func (w *Workspace) WritePreview(ctx context.Context, id, format, encoded string
 		return nil, invalid("provider does not support previews")
 	}
 	link, err := sibling.WriteSibling(ctx, c, s.Location, "."+format, data, mime, "chore(diagram): preview for "+s.Title+" via drawvault")
-	w.observe(s.Location, err)
+	w.observe(s.Location, c, err)
 	if err != nil {
 		return nil, err
 	}
 	return map[string]string{"webUrl": link}, nil
+}
+
+// gitBlobSHA is the SHA-1 Git assigns to a file's content ("blob <size>\x00<data>").
+func gitBlobSHA(data []byte) string {
+	h := sha1.New()
+	fmt.Fprintf(h, "blob %d\x00", len(data))
+	h.Write(data)
+	return hex.EncodeToString(h.Sum(nil))
 }

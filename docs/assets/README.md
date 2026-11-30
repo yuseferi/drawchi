@@ -10,7 +10,7 @@
 | `social-preview.png` | GitHub social preview | 1280 × 640 |
 | `architecture.png` | Browser, Go Wasm, storage and GitHub diagram | 1600 × 720 |
 | `screenshot-workspace.png` | Real workspace with sample sessions and a diagram | 2880 × 1800 |
-| `../../web/public/favicon.svg` | Browser favicon, same mark | 100 × 100 viewBox |
+| `screenshot-github-settings.png` | GitHub settings with an example connection checklist | 2880 × 1800 |
 
 ## Regenerate
 
@@ -34,4 +34,4 @@ In another terminal, from the repository root:
 npm --prefix scripts/assets run screenshot
 ```
 
-The screenshot script launches a fresh headless Chrome context, seeds example data through the Go bridge, reloads and captures at 1440 × 900 with device scale factor 2. It does not access your regular browser profile. Set `CHROME_PATH` to use another Chrome installation, or `DRAWVAULT_URL` to use a different preview URL. PNGs are palette-compressed by Sharp; fonts and rendering can vary slightly across systems.
+The screenshot script launches a fresh headless Chrome context, seeds five tagged sessions through the `window.drawvault` Go bridge, reloads and captures at 1440 × 900 with device scale factor 2. The GitHub settings screenshot uses an explicitly fake token and mocked connection responses; its passing checklist is illustrative, not a live connection. It does not access your regular browser profile or send the token to GitHub. Set `CHROME_PATH` to use another Chrome installation, or `DRAWVAULT_URL` to use a different preview URL. PNGs are palette-compressed by Sharp; fonts and rendering can vary slightly across systems. Stop the preview server after capture.

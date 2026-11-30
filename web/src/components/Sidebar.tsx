@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowDownToLine, ChevronLeft, FilePenLine, MoreHorizontal, Pencil, Plus, RefreshCw, Tag, Trash2 } from 'lucide-react';
 import type { Location, RemoteEntry, SessionMeta } from '../types/drawvault';
 import { StatusBadge } from './TopBar';
+import BrandGlyph from './BrandGlyph';
 
 function timeAgo(value: string) {
   const date = new Date(value);
@@ -29,7 +30,7 @@ export default function Sidebar({ sessions, tags, filter, onFilter, onEditTags, 
   const commitRename = () => { if (editing && draft.trim()) onRename(editing, draft.trim()); setEditing(null); };
   if (collapsed) return null;
   return <aside className="sidebar">
-    <div className="brand-row"><div className="brand"><span className="brand-mark"><span>✳</span></span><div><strong>drawvault<span className="brand-dot">.</span></strong><small>EVERY DIAGRAM, VERSIONED</small></div></div><button className="icon-button collapse-button" onClick={onToggle} aria-label="Collapse sidebar"><ChevronLeft size={18}/></button></div>
+    <div className="brand-row"><div className="brand"><span className="brand-mark"><BrandGlyph size={36}/></span><div><strong>drawvault<span className="brand-dot">.</span></strong><small>EVERY DIAGRAM, VERSIONED</small></div></div><button className="icon-button collapse-button" onClick={onToggle} aria-label="Collapse sidebar"><ChevronLeft size={18}/></button></div>
     <div className="sidebar-content">
       <button className="new-button" onClick={onNew} disabled={busy}><Plus size={17}/><span>New session</span><span className="new-shortcut">+</span></button>
       <div className="filter-area"><label className="search-label" htmlFor="session-search">Find a session</label><input id="session-search" className="session-search" type="search" placeholder="Search by title" value={search} onChange={(e) => setSearch(e.target.value)}/>{(tags.length > 0 || filter.length > 0) && <div className="filter-chips" aria-label="Filter sessions by tag"><button className={`filter-chip ${filter.length === 0 ? 'selected' : ''}`} aria-pressed={filter.length === 0} onClick={() => onFilter([])}>All <span>{sessions.length}</span></button>{tags.map(({ tag, count }) => { const selected = filter.some((t) => t.toLowerCase() === tag.toLowerCase()); return <button key={tag} className={`filter-chip ${selected ? 'selected' : ''}`} aria-pressed={selected} onClick={() => onFilter(selected ? filter.filter((t) => t.toLowerCase() !== tag.toLowerCase()) : [...filter, tag])}>{tag} <span>{count}</span></button>; })}{filter.filter((tag) => !tags.some((t) => t.tag.toLowerCase() === tag.toLowerCase())).map((tag) => <button key={tag} className="filter-chip selected" aria-pressed="true" onClick={() => onFilter(filter.filter((t) => t !== tag))}>{tag} <span>0</span></button>)}</div>}</div>
@@ -46,6 +47,6 @@ export default function Sidebar({ sessions, tags, filter, onFilter, onEditTags, 
       <div className="section-heading repo-heading"><span>LIBRARY</span><button className="icon-button tiny-button" onClick={onRefresh} disabled={!groups.length || busy} title="Refresh library" aria-label="Refresh library"><RefreshCw size={14}/></button></div>
       {groups.length ? groups.map(group => <details className="library-group" key={group.key} open><summary title={group.label}>{group.label}</summary><div className="remote-list">{group.entries.map(file => <button className="remote-item" key={file.location.fileId || file.location.path} onClick={() => onImport(file)} disabled={busy}><FilePenLine size={15}/><span>{file.name}</span><small>{file.linkedSessionId ? 'Open' : 'Import'}</small><ArrowDownToLine size={14}/></button>)}{group.entries.length === 0 && <p className="sidebar-empty remote-empty">No drawings found.</p>}{group.location.provider === 'gdrive' && <button className="text-button library-import" onClick={() => onImportDrive(group.location)}>Import from Drive…</button>}</div></details>) : <div className="connect-card"><strong>Your library awaits</strong><p>Connect a location to see your remote drawings here.</p><button onClick={onSettings}>Storage settings <span>↗</span></button></div>}
     </div>
-    <div className="sidebar-footer"><span className="footer-orb"/><span>Made for visual thinking</span><span className="footer-spark">✳</span></div>
+    <div className="sidebar-footer"><span className="footer-orb"/><span>Made for visual thinking</span><span className="footer-spark"><BrandGlyph size={18}/></span></div>
   </aside>;
 }

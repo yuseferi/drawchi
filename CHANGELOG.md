@@ -8,6 +8,13 @@ Conventional Commit messages. Each release's notes are on the
 
 ## Unreleased
 
+### Changed
+
+- New app icon: Excalidraw's diamond tool inside a vault ring, redrawn to stay clear at
+  16 px. Adds a favicon, an Apple touch icon, and a maskable icon.
+
+## v0.5.0
+
 ### Added
 
 - **Choose where each drawing is saved:** this browser, a GitHub repository, or Google Drive.

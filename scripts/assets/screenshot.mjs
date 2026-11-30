@@ -28,7 +28,7 @@ try {
       rect('share', 730, 225, 210, 125, '#e6edff'), label('share-title', 754, 250, '03  Share', 22), label('share-copy', 754, 287, 'Keep it in GitHub', 16, '#626c8b'),
       arrow('arrow-three', 837, 371, -120, 95),
       rect('note', 435, 435, 270, 108, '#f7f5ff'), label('note-title', 461, 457, 'Good ideas evolve.', 20), label('note-copy', 461, 491, 'Your history comes along.', 15, '#706b86'),
-      label('footer', 103, 599, '✳  Make space for the next idea', 17, '#6965db'),
+      label('footer', 103, 599, 'Make space for the next idea', 17, '#6965db'),
     ];
     const scene = JSON.stringify({ type: 'excalidraw', version: 2, source: 'https://drawvault.local', elements, appState: { viewBackgroundColor: '#ffffff', scrollX: 0, scrollY: 0, zoom: { value: 1 } }, files: {} });
     for (const [title, tags] of [['Product roadmap', ['planning', 'team']], ['Team rituals', ['team']], ['System architecture', ['engineering']], ['Idea to launch', ['planning', 'team']], ['Research notes', ['research']]]) {
@@ -50,28 +50,24 @@ try {
   await page.waitForTimeout(2500);
   const shot = await page.screenshot();
   await sharp(shot).png({ palette: true, quality: 95, effort: 10 }).toFile(path.join(root, 'docs/assets/screenshot-workspace.png'));
-  // Stub only the connection methods for a deterministic, offline example. No real token or GitHub requests.
-  await page.evaluate(() => {
-    const api = window.drawvault;
-    api.listRepos = async () => ({ ok: true, data: [{ fullName: 'studio/diagrams', private: true, canPush: true, defaultBranch: 'main' }] });
-    api.listBranches = async () => ({ ok: true, data: ['main'] });
-    api.listFolders = async () => ({ ok: true, data: [{ path: 'diagrams', excalidrawCount: 4 }] });
-    api.testConnection = async () => ({ ok: true, data: { checks: [
-      { id: 'token', status: 'pass', message: 'Token is valid.' },
-      { id: 'repo', status: 'pass', message: 'Repository found.' },
-      { id: 'branch', status: 'pass', message: 'Branch main is available.' },
-      { id: 'write', status: 'pass', message: 'Contents read and write access confirmed.' },
-    ] } });
-  });
-  await page.getByRole('button', { name: 'GitHub settings' }).click();
-  await page.locator('#github-token').fill('github_pat_example_not_a_real_token');
-  await page.locator('#github-repository').fill('studio/diagrams');
-  await page.locator('#github-branch').fill('main');
-  await page.getByRole('button', { name: 'Test connection' }).click();
-  await page.getByText('Ready to connect').waitFor();
-  await page.waitForTimeout(1200);
-  await sharp(await page.screenshot()).png({ palette: true, quality: 95, effort: 10 }).toFile(path.join(root, 'docs/assets/screenshot-github-settings.png'));
-  console.log('Captured workspace and mocked connection checklist at 1440×900, device scale factor 2.');
+  console.log('Captured workspace at 1440×900, device scale factor 2.');
+  if (process.env.TOK) {
+    await page.getByRole('button', { name: /Save to/i }).first().click();
+    const next = async () => { await page.getByRole('button', { name: /^(Next|Continue)/ }).first().click(); };
+    await page.getByRole('button', { name: /GitHub/ }).first().click();
+    await next();
+    await page.getByLabel(/Paste your token/i).waitFor();
+    await sharp(await page.screenshot()).png({ palette: true, quality: 95, effort: 10 }).toFile(path.join(root, 'docs/assets/screenshot-github-settings.png'));
+    await page.getByLabel(/Paste your token/i).fill(process.env.TOK);
+    await next();
+    await page.getByLabel(/Search repositories/i).fill('drawvault-e2e');
+    await page.getByText('yuseferi/drawvault-e2e', { exact: false }).first().click();
+    await next();
+    for (let i = 0; i < 5 && !(await page.getByRole('button', { name: /Save here/i }).count()); i++) await next();
+    await page.getByRole('button', { name: /Save here/i }).waitFor();
+    await page.screenshot({path: path.join(root, 'docs/assets/screenshot-wizard.png'), scale: 'css'});
+    console.log('Captured GitHub review step without saving or exposing the token.');
+  }
 } finally {
   await browser.close();
 }

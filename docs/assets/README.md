@@ -4,13 +4,17 @@
 | --- | --- | --- |
 | `logo-light.svg` | Wordmark for light backgrounds | 500 × 110 viewBox |
 | `logo-dark.svg` | Wordmark for dark backgrounds | 500 × 110 viewBox |
-| `mark.svg` | Standalone brand mark | 100 × 100 viewBox |
+| `mark.svg` | Drawing vault mark: sketch-tool diamond in a hand-drawn vault ring | 100 × 100 viewBox |
 | `mark.png` | Raster brand mark | 512 × 512 |
+| `favicon.svg`, `favicon-32.png` | Browser icons | 100 × 100 viewBox, 32 × 32 |
+| `apple-touch-icon.png` | iOS home-screen icon | 180 × 180 |
+| `maskable-512.png` | Mask-safe icon, with a violet full-bleed background | 512 × 512 |
 | `hero.png` | README banner | 1600 × 640 |
 | `social-preview.png` | GitHub social preview | 1280 × 640 |
 | `architecture.png` | Browser, Go Wasm, storage and GitHub diagram | 1600 × 720 |
 | `screenshot-workspace.png` | Real workspace with sample sessions and a diagram | 2880 × 1800 |
-| `screenshot-github-settings.png` | GitHub settings with an example connection checklist | 2880 × 1800 |
+| `screenshot-github-settings.png` | GitHub token step before any credentials are entered | 2880 × 1800 |
+| `screenshot-wizard.png` | Save to… wizard, GitHub review step | 1440 × 900 |
 
 ## Regenerate
 
@@ -21,19 +25,19 @@ npm --prefix scripts/assets ci
 npm --prefix scripts/assets run render
 ```
 
+This also updates `web/public/favicon.svg` and the inline PNG fallback links in `web/index.html`. The mark glyph uses one white stroke color; the in-app glyph inherits its surrounding color for light and dark contexts.
+
 To capture the workspace, build and serve the application in one terminal:
 
 ```sh
 make build
-cd web && npx vite preview --host 127.0.0.1 --port 4179
+cd web && npx vite preview --host 127.0.0.1 --port 4182
 ```
 
 In another terminal, from the repository root:
 
 ```sh
-npm --prefix scripts/assets run screenshot
+TOK="$(gh auth token)" DRAWVAULT_URL=http://127.0.0.1:4182/ npm --prefix scripts/assets run screenshot
 ```
 
-The screenshot script launches a fresh headless Chrome context, seeds five tagged sessions through the `window.drawvault` Go bridge, reloads and captures at 1440 × 900 with device scale factor 2. The GitHub settings screenshot uses an explicitly fake token and mocked connection responses; its passing checklist is illustrative, not a live connection. It does not access your regular browser profile or send the token to GitHub. Set `CHROME_PATH` to use another Chrome installation, or `DRAWVAULT_URL` to use a different preview URL. PNGs are palette-compressed by Sharp; fonts and rendering can vary slightly across systems. Stop the preview server after capture.
-
-| `screenshot-wizard.png` | 1440×900 | Save to… wizard, review step (captured from the e2e walkthrough) |
+The script launches a fresh headless Chrome context, seeds five tagged sessions, and captures the workspace at 1440 × 900 with device scale factor 2. With `TOK` set it also captures the empty token step and uses the private throwaway `yuseferi/drawvault-e2e` repository to reach the review step; it never presses Save here. No token appears in the screenshots. Without `TOK`, only the workspace is captured. Set `CHROME_PATH` to use another Chrome installation. Stop the preview server after capture.

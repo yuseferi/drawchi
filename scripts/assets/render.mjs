@@ -9,14 +9,27 @@ fs.mkdirSync(out, { recursive: true });
 const ink = '#292642', green = '#6965db', muted = '#625f76', paper = '#fafaff';
 const svg = (w, h, content) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${content}</svg>`;
 const text = (x, y, value, size, color = ink, weight = 400, extra = '') => `<text x="${x}" y="${y}" fill="${color}" font-family="Manrope, 'Avenir Next', sans-serif" font-size="${size}" font-weight="${weight}" ${extra}>${value}</text>`;
-// A simple, scalable interpretation of the star in the workspace sidebar.
-const spark = (x, y, size, color = '#ffffff') => `<g transform="translate(${x} ${y}) scale(${size / 100})" fill="${color}"><path d="M50 3 56 36 78 13 65 42 97 38 69 51 94 68 64 62 72 94 51 69 37 97 38 65 9 79 31 56 3 49 35 44 17 18 43 35Z"/></g>`;
-const mark = (size = 100) => `<rect width="${size}" height="${size}" rx="${size * .28}" fill="${green}"/>${spark(size * .16, size * .16, size * .68)}`;
+// The drawing vault: a slightly irregular vault ring around a sketch-tool diamond.
+const glyph = `<g fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><path d="M50 20 C66 20 80 32 80 49 C81 66 67 80 50 80 C33 81 20 67 20 50 C19 33 33 20 50 20 Z"/><path d="M50 34 L66 50 L50 66 L34 50 Z"/></g>`;
+const mark = (size = 100) => `<g transform="scale(${size / 100})"><rect width="100" height="100" rx="28" fill="${green}"/>${glyph}</g>`;
 const lockup = (color) => svg(500, 110, `<g transform="translate(0 5)">${mark(100)}</g>${text(124, 76, 'drawvault<tspan fill="#6965db">.</tspan>', 66, color, 800, 'letter-spacing="-3"')}`);
 fs.writeFileSync(path.join(out, 'mark.svg'), svg(100, 100, mark()));
+fs.writeFileSync(path.join(out, 'favicon.svg'), svg(100, 100, mark()));
+fs.writeFileSync(path.join(root, 'web/public/favicon.svg'), svg(100, 100, mark()));
 fs.writeFileSync(path.join(out, 'logo-light.svg'), lockup(ink));
 fs.writeFileSync(path.join(out, 'logo-dark.svg'), lockup('#fafaff'));
 await sharp(Buffer.from(svg(512, 512, mark(512)))).png().toFile(path.join(out, 'mark.png'));
+await sharp(Buffer.from(svg(32, 32, mark(32)))).png().toFile(path.join(out, 'favicon-32.png'));
+await sharp(Buffer.from(svg(180, 180, mark(180)))).png().toFile(path.join(out, 'apple-touch-icon.png'));
+await sharp(Buffer.from(svg(512, 512, `<rect width="512" height="512" fill="${green}"/><g transform="translate(64 64)">${mark(384)}</g>`))).png().toFile(path.join(out, 'maskable-512.png'));
+// Inline PNG fallbacks keep the deployment self-contained without duplicate public assets.
+const indexPath = path.join(root, 'web/index.html');
+let index = fs.readFileSync(indexPath, 'utf8');
+for (const [sizes, file] of [['32x32', 'favicon-32.png'], ['180x180', 'apple-touch-icon.png']]) {
+  const data = `data:image/png;base64,${fs.readFileSync(path.join(out, file)).toString('base64')}`;
+  index = index.replace(new RegExp(`(sizes="${sizes}" href=")[^"]*(")`), `$1${data}$2`);
+}
+fs.writeFileSync(indexPath, index);
 
 const defs = `<defs><pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.3" fill="#c7c4f0" opacity=".48"/></pattern><filter id="shadow" x="-20%" y="-20%" width="150%" height="160%"><feDropShadow dx="0" dy="12" stdDeviation="18" flood-color="#514d99" flood-opacity=".13"/></filter><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#817dc3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>`;
 const sketch = `<g transform="translate(915 119) rotate(3 250 200)" filter="url(#shadow)"><rect width="555" height="390" rx="22" fill="#fff"/><rect x="1" y="1" width="553" height="388" rx="21" fill="url(#dots)" stroke="#e3e2f4"/><path d="M0 52H555" stroke="#e9e8f7"/><circle cx="27" cy="26" r="5" fill="#d8d6f4"/><circle cx="46" cy="26" r="5" fill="#d8d6f4"/><circle cx="65" cy="26" r="5" fill="#d8d6f4"/>${text(92, 31, 'a little space for big ideas', 12, '#8b87a9', 600)}<g fill="none" stroke="#6965a7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M64 122 Q65 110 78 111 L199 114 Q209 115 209 127 L207 194 Q205 203 195 204 L76 201 Q62 201 63 190 Z"/><path d="M225 158 Q269 157 300 158" marker-end="url(#arrow)"/><path d="M316 121 Q317 111 330 112 L456 113 Q468 113 468 125 L467 193 Q467 203 455 204 L328 202 Q315 201 316 189 Z"/><path d="M391 215 C392 247 370 255 329 257" marker-end="url(#arrow)"/><path d="M159 253 Q163 243 175 244 L300 246 Q312 247 310 258 L309 312 Q308 323 296 323 L173 320 Q160 320 158 308 Z"/></g>${text(92, 158, 'Sketch', 20, ink, 700)}${text(92, 181, 'the idea', 14, muted)}${text(346, 158, 'Keep', 20, ink, 700)}${text(346, 181, 'your history', 14, muted)}${text(191, 281, 'Share it', 20, ink, 700)}${text(191, 303, 'when ready', 14, muted)}<path d="M483 281 l11 -16 m-5 23 18 -4 m-24 11 12 10" stroke="#aaa6eb" stroke-width="3" stroke-linecap="round"/></g>`;

@@ -38,6 +38,12 @@ export default function App() {
   const editGeneration = useRef(0);
   const lastEditAt = useRef(Date.now());
   const conflictShown = useRef(new Set<string>());
+  const previousOnline = useRef(online);
+  const queueRequested = useRef(false);
+  const queueRunning = useRef(false);
+  const onlineRef = useRef(online);
+  onlineRef.current = online;
+  const [queuePending, setQueuePending] = useState(false);
   useEffect(() => { const query = window.matchMedia('(prefers-color-scheme: dark)'); const change = () => setSystemDark(query.matches); query.addEventListener('change', change); return () => query.removeEventListener('change', change); }, []);
   useEffect(() => { document.documentElement.dataset.theme = effectiveTheme; localStorage.setItem('goexcali_theme', theme); }, [theme, effectiveTheme]);
   useEffect(() => { const offUpdate = onUpdateAvailable(apply => setUpdate(() => apply)); const offInstall = onInstallAvailable(() => setInstallAvailable(canInstall() && !isStandalone())); return () => { if (typeof offUpdate === 'function') offUpdate(); if (typeof offInstall === 'function') offInstall(); }; }, []);
@@ -215,15 +221,16 @@ export default function App() {
     if (format === 'png') return exportToBlob({ ...options, mimeType: 'image/png' });
     const svg = await exportToSvg(options); return new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
   };
-  const sync = async (id: string, accountId: string, mode: 'push' | 'pull', quiet = false) => {
+  const sync = async (id: string, accountId: string, mode: 'push' | 'pull', quiet = false, onSuccess?: () => void) => {
     setSyncing(true);
     try {
       if (!navigator.onLine) throw new Error('Connect to the internet to sync this drawing.');
       let previewScene: Session | null = null;
       if (mode === 'push' && settings.previewFormat !== 'none') { try { previewScene = dataOrThrow(await api!.loadSession(id)); } catch { /* The drawing still syncs if preview capture fails. */ } }
       const result = remoteResult(await api!.syncSession(id, mode), accountId);
-      if (result?.conflict) { if (!conflictShown.current.has(id)) { conflictShown.current.add(id); setConflict({ id, info: result.conflict }); } await refreshSessions(); return; }
+      if (result?.conflict) { if (!conflictShown.current.has(id)) { const info = result.conflict; setConflict(previous => { if (previous) return previous; conflictShown.current.add(id); return { id, info }; }); } await refreshSessions(); return; }
       conflictShown.current.delete(id);
+      if (result) onSuccess?.();
       if (mode === 'pull') { const session = dataOrThrow(await api!.loadSession(id)); if (session) activate(session); }
       await refreshSessions();
       if (!quiet) setNotice({ text: mode === 'push' ? 'Drawing synced.' : 'Latest version pulled.', error: false });
@@ -249,12 +256,58 @@ export default function App() {
     const link = document.createElement('a'); link.href = url; link.download = `${session.title.replace(/[\\/:*?"<>|]/g, '-') || 'drawing'}.${format === 'json' ? 'excalidraw' : format}`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, true);
 
+  // A reconnect drains all persisted modified sessions, not just the open canvas.
+  // Re-read metadata before each push so a newly resolved conflict or edit is respected.
+  const drainOfflineQueue = async () => {
+    if (!api || !(await flush(true))) return;
+    const list = dataOrThrow(await api.listSessions()) || [];
+    const freshAccounts = dataOrThrow(await api.listAccounts()) || [];
+    let count = 0;
+    let needsAuth: Account | undefined;
+    const expiredAccounts = new Set<string>();
+    let failed = false;
+    for (const entry of list) {
+      if (!onlineRef.current || !navigator.onLine) break;
+      if (entry.location.provider === 'browser' || entry.syncStatus !== 'modified') continue;
+      try {
+        const current = dataOrThrow(await api.loadSession(entry.id));
+        if (!current || current.location.provider === 'browser' || current.syncStatus !== 'modified') continue;
+        const account = freshAccounts.find(a => a.id === current.location.accountId);
+        if (current.location.provider === 'gdrive' && (!account || account.status !== 'ok' || expiredAccounts.has(current.location.accountId))) { if (account && !needsAuth) needsAuth = account; continue; }
+        await sync(current.id, current.location.accountId, 'push', true, () => { count++; });
+      } catch (error) {
+        const accountId = (error as { accountId?: string })?.accountId;
+        const account = freshAccounts.find(a => a.id === accountId && a.provider === 'gdrive');
+        if (account) { expiredAccounts.add(account.id); if (!needsAuth) needsAuth = account; }
+        else failed = true;
+      }
+    }
+    if (failed) setBackgroundError('Some drawings could not be synced. They will remain modified.');
+    if (needsAuth) {
+      setRetry({ accountId: needsAuth.id, attempted: false, work: drainOfflineQueue });
+      setNotice({ text: `${count ? `Synced ${count} ${count === 1 ? 'drawing' : 'drawings'}. ` : ''}Google Drive needs your permission again.`, error: true });
+    } else if (count) setNotice({ text: `Synced ${count} ${count === 1 ? 'drawing' : 'drawings'}.`, error: false });
+  };
+  useEffect(() => {
+    if (!previousOnline.current && online && settings.autoSync) { queueRequested.current = true; setQueuePending(true); }
+    previousOnline.current = online;
+  }, [online, settings.autoSync]);
+  useEffect(() => {
+    if (!queuePending || queueRunning.current || !api || !accountsLoaded || busy || !online) return;
+    if (!settings.autoSync) { queueRequested.current = false; setQueuePending(false); return; }
+    queueRunning.current = true;
+    queueRequested.current = false;
+    setQueuePending(false);
+    setBusy(true);
+    void drainOfflineQueue().catch(showError).finally(() => { queueRunning.current = false; setBusy(false); });
+  }, [queuePending, api, accountsLoaded, busy, online, settings.autoSync]);
+
   useEffect(() => {
     if (!api || !active || !settings.autoSync || active.location.provider === 'browser') return;
     if (active.syncStatus === 'conflict') { if (!conflictShown.current.has(active.id)) { conflictShown.current.add(active.id); setConflict({ id: active.id, info: { remoteRev: '', remoteModifiedAt: '', remoteWebUrl: active.location.webUrl } }); } return; }
-    if (active.syncStatus !== 'modified' || !online || busy || syncing) return;
+    if (active.syncStatus !== 'modified' || !online || busy || syncing || queueRequested.current || queueRunning.current) return;
     const account = accounts.find(a => a.id === active.location.accountId);
-    if (account?.provider === 'gdrive' && account.status !== 'ok') { setRetry({ accountId: account.id, work: async () => { await sync(active.id, active.location.accountId, 'push', true); }, attempted: false }); setNotice({ text: 'Google Drive needs your permission again.', error: true }); return; }
+    if (account?.provider === 'gdrive' && account.status !== 'ok') { if (!retry) { setRetry({ accountId: account.id, work: async () => { await sync(active.id, active.location.accountId, 'push', true); }, attempted: false }); setNotice({ text: 'Google Drive needs your permission again.', error: true }); } return; }
     const id = active.id; const accountId = active.location.accountId;
     const timeout = setTimeout(() => { lastEditAt.current = Date.now(); void action(() => sync(id, accountId, 'push', true), true); }, Math.max(0, (settings.autoSyncDelaySec || 30) * 1000 - (Date.now() - lastEditAt.current)));
     return () => clearTimeout(timeout);

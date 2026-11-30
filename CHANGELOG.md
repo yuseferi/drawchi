@@ -8,6 +8,19 @@ Conventional Commit messages. Each release's notes are on the
 
 ## Unreleased
 
+### Fixed
+
+- Back online with auto-sync on, every modified remote drawing syncs, not just the open
+  one.
+- History shows real times ("2 min ago · 14:32") and short commit IDs.
+
+### Added
+
+- Browser end-to-end tests (Playwright) against mocked GitHub and Google Drive, run in CI
+  (`make e2e`).
+
+## v0.6.0
+
 ### Added
 
 - **Version history:** a History drawer shows earlier versions of a remote drawing, from

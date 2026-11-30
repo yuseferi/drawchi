@@ -1,6 +1,6 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: wasm dev build test fmt-check check clean
+.PHONY: wasm dev build e2e test fmt-check check clean
 
 wasm:
 	@mkdir -p web/public
@@ -16,6 +16,10 @@ dev: wasm
 
 build: wasm
 	cd web && npm run build
+
+e2e:
+	VITE_GOOGLE_CLIENT_ID=$${VITE_GOOGLE_CLIENT_ID:-e2e-client} VITE_GOOGLE_API_KEY=$${VITE_GOOGLE_API_KEY:-e2e-key} VITE_GOOGLE_APP_ID=$${VITE_GOOGLE_APP_ID:-123456} $(MAKE) build
+	cd e2e && npx playwright test
 
 test:
 	go test ./...

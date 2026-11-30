@@ -50,6 +50,19 @@ gofmt -w cmd internal
 CI runs the same steps on every pull request and uploads the built site as an artifact, so
 reviewers can download it and try it.
 
+### Browser tests
+
+```sh
+npm --prefix web ci
+npm --prefix e2e ci
+npm --prefix e2e exec -- playwright install chromium
+make e2e
+```
+
+The Chromium tests build the real app and Wasm engine, but mock GitHub, Drive and Google
+sign-in entirely in the browser. No credentials or external network access are needed.
+For a locally installed Chrome, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its path.
+
 ### Docs graphics
 
 The images in `docs/assets` are generated, and the workspace screenshots come from the real

@@ -103,6 +103,30 @@ Partial locations accepted by `setLocation`:
 An empty GitHub `branch` means the default branch. It is resolved on the first sync and
 stored.
 
+## History, previews, backup, search, library
+
+| Method | Returns | Notes |
+|---|---|---|
+| `listHistory(id)` / `loadRevision(id, rev)` / `restoreRevision(id, rev)` | `Revision[]` / `RevisionContent` / `Session` | Restoring changes only the local copy (it becomes `modified`) |
+| `writePreview(id, "svg" \| "png", base64)` | `{ webUrl }` | Writes `<name>.svg` or `.png` next to the remote file. Not allowed for encrypted locations |
+| `exportBackup(includeAccounts)` / `importBackup(json, "merge" \| "replace")` | `Backup` / `ImportSummary` | The UI zips the backup with one `.excalidraw` per session |
+| `searchSessions(query)` | `SearchHit[]` | Titles, tags, and canvas text, ignoring case and accents. At most 50 hits |
+| `setThumbnail(id, svg)` / `getThumbnails(idsJSON)` | `null` / `Record<id, svg>` | Cached SVGs, dropped whenever the scene changes |
+| `getLibrary()` / `saveLibrary(json)` | `string` / `null` | One Excalidraw shape library for the whole workspace |
+
+## Vault (encryption)
+
+| Method | Returns | Notes |
+|---|---|---|
+| `getVaultStatus()` | `VaultStatus` | `{ enabled, unlocked }` |
+| `enableVault(passphrase)` | `VaultStatus` | At least 10 characters. Encrypts stored tokens |
+| `unlockVault(passphrase)` / `lockVault()` | `VaultStatus` | Unlock takes about 1 s (key derivation). A wrong passphrase returns `bad_passphrase` |
+| `disableVault(passphrase)` | `VaultStatus` | Refused while any session has an encrypted location |
+
+While the vault is locked, GitHub accounts report `status: "locked"`, and calls that need them
+or that touch encrypted files return `code: "locked"`. `setLocation` accepts
+`encrypted: true` for GitHub and Drive, which saves the file as `<name>.excalidraw.enc`.
+
 ## Example
 
 ```js

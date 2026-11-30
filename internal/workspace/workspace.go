@@ -62,6 +62,7 @@ type Workspace struct {
 	providers  map[string]provider.Provider
 	mu         sync.Mutex
 	settingsMu sync.Mutex
+	vaultMu    sync.Mutex
 	conflicts  map[string]ConflictInfo
 }
 
@@ -229,12 +230,29 @@ func label(l provider.Location) provider.Location {
 			l.WebURL = "https://drive.google.com/file/d/" + url.PathEscape(l.FileID) + "/view"
 		}
 	}
+	if l.Encrypted {
+		l.Label = "🔒 " + l.Label
+	}
 	return l
 }
 func (w *Workspace) SetLocation(id string, l provider.Location) (session.Meta, error) {
+	w.vaultMu.Lock()
+	defer w.vaultMu.Unlock()
 	s, e := w.Sessions.Load(id)
 	if e != nil {
 		return session.Meta{}, e
+	}
+	if l.Encrypted {
+		if l.Provider != "github" && l.Provider != "gdrive" {
+			return session.Meta{}, invalid("only remote locations can be encrypted")
+		}
+		if e := w.Accounts.Vault.RequireUnlocked(); e != nil {
+			return session.Meta{}, e
+		}
+	}
+	suffix := ".excalidraw"
+	if l.Encrypted {
+		suffix += ".enc"
 	}
 	switch l.Provider {
 	case "browser":
@@ -244,6 +262,9 @@ func (w *Workspace) SetLocation(id string, l provider.Location) (session.Meta, e
 		if l.AccountID == "" || l.Owner == "" || l.Repo == "" || strings.ContainsAny(l.Owner+l.Repo, "/\\") {
 			return session.Meta{}, invalid("github account, owner and repo required")
 		}
+		if l.Path == "/" {
+			l.Path = ""
+		}
 		if strings.HasPrefix(l.Path, "/") || strings.Contains(l.Path, "\\") {
 			return session.Meta{}, invalid("invalid github path")
 		}
@@ -252,20 +273,30 @@ func (w *Workspace) SetLocation(id string, l provider.Location) (session.Meta, e
 				return session.Meta{}, invalid("invalid github path")
 			}
 		}
-		l = provider.Location{Provider: "github", AccountID: l.AccountID, Owner: l.Owner, Repo: l.Repo, Branch: l.Branch, Path: l.Path}
+		l = provider.Location{Provider: "github", AccountID: l.AccountID, Owner: l.Owner, Repo: l.Repo, Branch: l.Branch, Path: l.Path, Encrypted: l.Encrypted}
 		if l.Path == "" || strings.HasSuffix(l.Path, "/") {
-			l.Path += slug(s.Title) + ".excalidraw"
+			l.Path += slug(s.Title) + suffix
+		} else if l.Encrypted && !strings.HasSuffix(l.Path, ".excalidraw.enc") {
+			if !strings.HasSuffix(l.Path, ".excalidraw") {
+				l.Path += ".excalidraw"
+			}
+			l.Path += ".enc"
 		}
 	case "gdrive":
 		if l.AccountID == "" || (l.FileID == "" && l.FolderID == "") {
 			return session.Meta{}, invalid("drive account and folder or file required")
 		}
-		l = provider.Location{Provider: "gdrive", AccountID: l.AccountID, FolderID: l.FolderID, FolderName: l.FolderName, FileID: l.FileID, Name: l.Name}
+		l = provider.Location{Provider: "gdrive", AccountID: l.AccountID, FolderID: l.FolderID, FolderName: l.FolderName, FileID: l.FileID, Name: l.Name, Encrypted: l.Encrypted}
 		if strings.ContainsAny(l.Name, "/\\") || l.Name == "." || l.Name == ".." {
 			return session.Meta{}, invalid("invalid drive file name")
 		}
 		if l.Name == "" && l.FileID == "" {
-			l.Name = slug(s.Title) + ".excalidraw"
+			l.Name = slug(s.Title) + suffix
+		} else if l.Encrypted && l.FileID == "" && !strings.HasSuffix(l.Name, ".excalidraw.enc") {
+			if !strings.HasSuffix(l.Name, ".excalidraw") {
+				l.Name += ".excalidraw"
+			}
+			l.Name += ".enc"
 		}
 	default:
 		return session.Meta{}, invalid("unknown provider")
@@ -320,6 +351,11 @@ func (w *Workspace) Sync(ctx context.Context, id, mode string) (SyncResult, erro
 	return w.push(ctx, s, false)
 }
 func (w *Workspace) push(ctx context.Context, s session.Session, force bool) (SyncResult, error) {
+	if s.Location.Encrypted {
+		if e := w.Accounts.Vault.RequireUnlocked(); e != nil {
+			return SyncResult{}, e
+		}
+	}
 	p, c, e := w.backend(ctx, &s.Location)
 	if e != nil {
 		return SyncResult{}, e
@@ -327,6 +363,12 @@ func (w *Workspace) push(ctx context.Context, s session.Session, force bool) (Sy
 	data, e := session.SceneWithTags(s.SceneJSON, s.Tags)
 	if e != nil {
 		return SyncResult{}, e
+	}
+	if s.Location.Encrypted {
+		data, e = w.Accounts.Vault.Seal(data)
+		if e != nil {
+			return SyncResult{}, e
+		}
 	}
 	r, e := p.Write(ctx, c, s.Location, data, s.Location.Rev, force, "chore(diagram): update "+s.Title+" via drawvault")
 	w.observe(s.Location, e)
@@ -345,6 +387,7 @@ func (w *Workspace) push(ctx context.Context, s session.Session, force bool) (Sy
 	if e != nil {
 		return SyncResult{}, e
 	}
+	r.Location.Encrypted = s.Location.Encrypted
 	m, e := w.Sessions.CompletePush(s.ID, s.Location, label(r.Location), s.SceneJSON, s.Tags)
 	if e != nil {
 		return SyncResult{}, e
@@ -353,6 +396,11 @@ func (w *Workspace) push(ctx context.Context, s session.Session, force bool) (Sy
 	return SyncResult{Meta: m, CommitURL: r.CommitURL}, nil
 }
 func (w *Workspace) pull(ctx context.Context, s session.Session) (session.Session, error) {
+	if s.Location.Encrypted {
+		if e := w.Accounts.Vault.RequireUnlocked(); e != nil {
+			return session.Session{}, e
+		}
+	}
 	p, c, e := w.backend(ctx, &s.Location)
 	if e != nil {
 		return session.Session{}, e
@@ -382,6 +430,13 @@ func (w *Workspace) pull(ctx context.Context, s session.Session) (session.Sessio
 	if e != nil {
 		return session.Session{}, e
 	}
+	if s.Location.Encrypted {
+		f.Data, e = w.Accounts.Vault.Open(f.Data)
+		if e != nil {
+			return session.Session{}, e
+		}
+	}
+	f.Location.Encrypted = s.Location.Encrypted
 	tags, e := session.SceneTags(f.Data)
 	if e != nil {
 		return session.Session{}, e
@@ -415,6 +470,11 @@ func (w *Workspace) ResolveConflict(ctx context.Context, id, choice string) (ses
 	}
 	if choice == "takeTheirs" {
 		return w.pull(ctx, s)
+	}
+	if s.Location.Encrypted {
+		if err := w.Accounts.Vault.RequireUnlocked(); err != nil {
+			return session.Session{}, err
+		}
 	}
 	copy, e := w.Sessions.Create(s.Title + " (my copy)")
 	if e != nil {
@@ -456,6 +516,7 @@ func (w *Workspace) ListRemote(ctx context.Context, l provider.Location) ([]Remo
 	}
 	out := make([]RemoteEntry, 0, len(entries))
 	for _, v := range entries {
+		v.Location.Encrypted = strings.HasSuffix(v.Name, ".excalidraw.enc")
 		r := RemoteEntry{Name: v.Name, Location: label(v.Location), Size: v.Size, ModifiedAt: v.ModifiedAt}
 		for _, s := range items {
 			if same(s.Location, r.Location) {
@@ -468,6 +529,16 @@ func (w *Workspace) ListRemote(ctx context.Context, l provider.Location) ([]Remo
 	return out, nil
 }
 func (w *Workspace) ImportRemote(ctx context.Context, l provider.Location) (session.Session, error) {
+	w.vaultMu.Lock()
+	defer w.vaultMu.Unlock()
+	if strings.HasSuffix(l.Path, ".excalidraw.enc") || strings.HasSuffix(l.Name, ".excalidraw.enc") {
+		l.Encrypted = true
+	}
+	if l.Encrypted {
+		if e := w.Accounts.Vault.RequireUnlocked(); e != nil {
+			return session.Session{}, e
+		}
+	}
 	p, c, e := w.backend(ctx, &l)
 	if e != nil {
 		return session.Session{}, e
@@ -477,6 +548,13 @@ func (w *Workspace) ImportRemote(ctx context.Context, l provider.Location) (sess
 	if e != nil {
 		return session.Session{}, e
 	}
+	if l.Encrypted {
+		f.Data, e = w.Accounts.Vault.Open(f.Data)
+		if e != nil {
+			return session.Session{}, e
+		}
+	}
+	f.Location.Encrypted = l.Encrypted
 	tags, e := session.SceneTags(f.Data)
 	if e != nil {
 		return session.Session{}, e
@@ -497,7 +575,7 @@ func (w *Workspace) ImportRemote(ctx context.Context, l provider.Location) (sess
 		if name == "" {
 			name = path.Base(f.Location.Path)
 		}
-		name = strings.TrimSuffix(name, ".excalidraw")
+		name = strings.TrimSuffix(strings.TrimSuffix(name, ".enc"), ".excalidraw")
 		return w.Sessions.ImportRemote(name, label(f.Location), string(f.Data), tags)
 	}
 	return w.Sessions.ReplaceRemote(id, label(f.Location), string(f.Data), tags)

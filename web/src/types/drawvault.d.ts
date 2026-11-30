@@ -29,6 +29,7 @@ export interface Location {
   folderName: string; // display only
   name: string; // file name incl. ".excalidraw" (gdrive; for github derived from path)
   // common
+  encrypted: boolean; // file content is end-to-end encrypted with the vault passphrase (see Vault); false for browser
   rev: string; // last remote revision seen (github blob sha, gdrive file version); "" before first sync
   webUrl: string; // link to open the file on github.com / drive.google.com ("" if unknown)
   label: string; // engine-computed display string, e.g. "yuseferi/my-excalidraws › diagrams/roadmap.excalidraw" or "My Drive › Diagrams › roadmap.excalidraw" or "This browser"
@@ -63,7 +64,7 @@ export interface Account {
   // github: "ok" once the token validated; "invalid" if a later call got 401.
   // gdrive: access tokens live in memory only, so after a reload this is "needs_auth"
   // until the UI calls setGoogleToken again.
-  status: "ok" | "needs_auth" | "invalid";
+  status: "ok" | "needs_auth" | "invalid" | "locked"; // locked: vault enabled and not unlocked, token unavailable
 }
 
 export interface Settings {
@@ -146,6 +147,45 @@ export interface RevisionContent {
   tags: string[]; // tags stored in that revision's file metadata
 }
 
+export interface BackupSession {
+  meta: SessionMeta;
+  sceneJSON: string;
+}
+
+export interface Backup {
+  format: "drawvault-backup";
+  version: 1;
+  createdAt: string; // RFC3339
+  appVersion: string;
+  settings: Settings;
+  sessions: BackupSession[];
+  // Only when exportBackup(includeAccounts=true): GitHub tokens included in plain text; Google tokens never.
+  accounts: { id: string; provider: "github" | "gdrive"; login: string; displayName: string; token: string }[] | null;
+  libraryJSON: string; // the shape library (same format as getLibrary), "[]" if empty
+}
+
+export interface ImportSummary {
+  added: number; // new sessions created
+  updated: number; // existing sessions (same id) replaced because the backup copy is newer (merge) or mode replace
+  skipped: number; // existing sessions kept because they are newer than the backup copy (merge)
+  accounts: number; // github accounts restored (only if the backup contained accounts)
+}
+
+export interface SearchHit {
+  sessionId: string;
+  title: string;
+  tags: string[];
+  updatedAt: string;
+  score: number; // higher is better; title matches rank above content matches
+  matchedIn: ("title" | "tags" | "text")[];
+  snippet: string; // up to ~120 chars of the best matching text-element content, "" if matched only on title/tags
+}
+
+export interface VaultStatus {
+  enabled: boolean; // a passphrase protects stored GitHub tokens and can encrypt drawings
+  unlocked: boolean; // key is in memory for this tab (always false after reload until unlockVault)
+}
+
 export type ErrorCode =
   | "" // generic / unclassified
   | "auth_required" // gdrive token missing/expired or github token revoked -> reconnect account, then retry
@@ -153,7 +193,9 @@ export type ErrorCode =
   | "forbidden" // credentials lack permission
   | "rate_limited"
   | "network"
-  | "invalid_input";
+  | "invalid_input"
+  | "locked" // vault is locked: call unlockVault, then retry
+  | "bad_passphrase"; // wrong passphrase (unlock, disable, or decrypting a file encrypted with another passphrase)
 
 export interface Result<T> {
   ok: boolean;
@@ -237,6 +279,59 @@ export interface DrawvaultAPI {
   // "chore(diagram): preview for <title> via drawvault"; gdrive: create/update sibling file by name.
   // dataBase64 is the raw file bytes, base64-encoded. Browser sessions -> invalid_input.
   writePreview(sessionId: string, format: "svg" | "png", dataBase64: string): Promise<Result<{ webUrl: string }>>;
+
+  // ── Backup ──────────────────────────────────────────────────────────────────
+  // Everything in this browser as one JSON document (the UI zips it together with one
+  // .excalidraw file per session). Tags are included in meta; locations are included.
+  exportBackup(includeAccounts: boolean): Promise<Result<Backup>>;
+  // mode "merge": add sessions with unknown ids; for known ids keep whichever updatedAt is newer.
+  // mode "replace": delete all local sessions first, then import all. Settings are restored in both
+  // modes only if the backup's defaultLocation account exists (else defaultLocation = null).
+  // Locations pointing at accounts that don't exist after import are kept as-is (UI shows "Fix storage").
+  // Rejects unknown format/version with code invalid_input.
+  importBackup(backupJSON: string, mode: "merge" | "replace"): Promise<Result<ImportSummary>>;
+
+  // ── Search & thumbnails ─────────────────────────────────────────────────────
+  // Case-insensitive, diacritic-insensitive substring search over titles, tags and the text of
+  // text elements (and bound text) in every session's scene. Empty query -> [] . Max 50 hits.
+  searchSessions(query: string): Promise<Result<SearchHit[]>>;
+  // Thumbnails are small SVG strings (<= 64 KB each) rendered by the UI and cached by the engine
+  // in IndexedDB (key goexcali_thumb_<id>). A thumbnail is dropped whenever the session's scene
+  // changes (saveSession with different content, pull, restoreRevision, import), so a missing entry
+  // means "render a new one".
+  setThumbnail(sessionId: string, svg: string): Promise<Result<null>>;
+  getThumbnails(sessionIdsJSON: string): Promise<Result<Record<string, string>>>; // only ids that have a cached thumbnail
+
+  // ── Shape library ───────────────────────────────────────────────────────────
+  // One workspace-wide Excalidraw library shared by all sessions, stored in IndexedDB
+  // (key goexcali_library). libraryJSON is a JSON array of Excalidraw LibraryItem objects
+  // ({id, status, elements, created, name?}). getLibrary returns "[]" when empty.
+  // saveLibrary validates it's a JSON array of objects with an "elements" array (else invalid_input).
+  getLibrary(): Promise<Result<string>>;
+  saveLibrary(libraryJSON: string): Promise<Result<null>>;
+
+  // ── Vault (encryption) ──────────────────────────────────────────────────────
+  // One passphrase per browser profile. Key derivation: PBKDF2-SHA256, 600k iterations, 16-byte
+  // random salt; AES-256-GCM. The passphrase and key are never persisted; the key lives in
+  // memory until lockVault or reload.
+  //  * Stored GitHub tokens are encrypted at rest while the vault is enabled (Google tokens are
+  //    never stored anyway). Locked => github accounts report status "locked" and calls needing
+  //    them fail with code "locked".
+  //  * Locations with encrypted=true store files as `<name>.excalidraw.enc`:
+  //    {"type":"drawvault-encrypted","version":1,"kdf":{"name":"PBKDF2-SHA256","iterations":600000,"salt":b64},
+  //     "cipher":"AES-256-GCM","iv":b64,"data":b64}  (each file has its own salt; anyone with the
+  //    passphrase can open it, e.g. teammates). Tags are inside the ciphertext. Previews are never
+  //    written for encrypted locations. History/restore decrypt each revision.
+  // There is no recovery: a forgotten passphrase means encrypted files cannot be opened.
+  getVaultStatus(): Promise<Result<VaultStatus>>;
+  enableVault(passphrase: string): Promise<Result<VaultStatus>>; // min 10 chars (invalid_input); encrypts stored tokens; leaves it unlocked
+  unlockVault(passphrase: string): Promise<Result<VaultStatus>>; // bad_passphrase on mismatch
+  lockVault(): Promise<Result<VaultStatus>>;
+  // Requires the current passphrase. Decrypts stored tokens back to plain storage. Fails with
+  // invalid_input while any session has an encrypted location (move or re-save them first).
+  disableVault(passphrase: string): Promise<Result<VaultStatus>>;
+  // setLocation accepts encrypted:true for github/gdrive only when the vault is unlocked (else "locked").
+  // importRemote/listRemote recognise `.excalidraw.enc` files; reading them needs the vault unlocked.
 
   // ── Settings ────────────────────────────────────────────────────────────────
   getSettings(): Promise<Result<Settings>>;

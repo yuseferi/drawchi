@@ -14,6 +14,7 @@ import (
 
 	"github.com/yuseferi/drawvault/internal/provider"
 	"github.com/yuseferi/drawvault/internal/session"
+	"github.com/yuseferi/drawvault/internal/vault"
 )
 
 // Legacy prefix retained for compatibility with existing localStorage data.
@@ -53,10 +54,32 @@ type Store struct {
 	invalid map[string]bool
 	aliases map[string]string
 	repoint func(string, string) error
+	Vault   *vault.Manager
 }
 
 func New(kv session.KV, gh GithubUser, google GoogleUser) *Store {
-	return &Store{kv: kv, github: gh, google: google, tokens: map[string]googleToken{}, invalid: map[string]bool{}, aliases: map[string]string{}}
+	return &Store{kv: kv, github: gh, google: google, tokens: map[string]googleToken{}, invalid: map[string]bool{}, aliases: map[string]string{}, Vault: vault.New(kv)}
+}
+
+func (s *Store) tokenPlain(token string) (string, error) {
+	st, err := s.Vault.Status()
+	if err != nil {
+		return "", err
+	}
+	if !st.Enabled || token == "" {
+		return token, nil
+	}
+	return s.Vault.OpenToken(token)
+}
+func (s *Store) tokenStored(token string) (string, error) {
+	st, err := s.Vault.Status()
+	if err != nil {
+		return "", err
+	}
+	if !st.Enabled || token == "" {
+		return token, nil
+	}
+	return s.Vault.SealToken(token)
 }
 
 // SetRepoint installs the workspace callback used to persist reference changes before a merge.
@@ -119,6 +142,8 @@ func (s *Store) status(r record) Account {
 		} else {
 			a.Status = "ok"
 		}
+	} else if st, _ := s.Vault.Status(); st.Enabled && !st.Unlocked {
+		a.Status = "locked"
 	} else if s.invalid[a.ID] || r.Token == "" {
 		a.Status = "invalid"
 	} else {
@@ -205,7 +230,10 @@ func (s *Store) upsertLocked(kind, login, name, avatar, token string, expiry tim
 	}
 	r[i].DisplayName, r[i].AvatarURL = name, avatar
 	if kind == "github" {
-		r[i].Token = token
+		r[i].Token, e = s.tokenStored(token)
+		if e != nil {
+			return Account{}, e
+		}
 		r[i].TokenUpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 	}
 	if e = s.write(r); e != nil {
@@ -220,6 +248,13 @@ func (s *Store) upsertLocked(kind, login, name, avatar, token string, expiry tim
 func (s *Store) ConnectGithub(ctx context.Context, token string) (Account, error) {
 	if strings.TrimSpace(token) == "" {
 		return Account{}, fmt.Errorf("token required: %w", provider.ErrInvalidInput)
+	}
+	st, err := s.Vault.Status()
+	if err != nil {
+		return Account{}, err
+	}
+	if st.Enabled && !st.Unlocked {
+		return Account{}, provider.ErrLocked
 	}
 	if s.github == nil {
 		return Account{}, fmt.Errorf("github unavailable: %w", provider.ErrAuthRequired)
@@ -258,9 +293,13 @@ func (s *Store) mergeUnusableGithub(ctx context.Context, target, connectedToken 
 			continue
 		}
 		unusable := s.invalid[v.ID] || v.Token == ""
-		if !unusable && v.Token != connectedToken {
+		plain, err := s.tokenPlain(v.Token)
+		if err != nil {
+			return err
+		}
+		if !unusable && plain != connectedToken {
 			// A transient lookup error does not prove that the old token is bad.
-			_, _, _, lookupErr := s.github.User(ctx, v.Token)
+			_, _, _, lookupErr := s.github.User(ctx, plain)
 			if errors.Is(lookupErr, provider.ErrAuthRequired) {
 				s.invalid[v.ID] = true
 				unusable = true
@@ -309,7 +348,12 @@ func (s *Store) ImportGithub(token string) (Account, error) {
 		return Account{}, err
 	}
 	for _, v := range r {
-		if v.Provider == "github" && v.Token == token && v.NeedsResolution {
+		plain, e := s.tokenPlain(v.Token)
+		if e != nil && v.Provider == "github" {
+			s.mu.Unlock()
+			return Account{}, e
+		}
+		if v.Provider == "github" && plain == token && v.NeedsResolution {
 			a := s.status(v)
 			s.mu.Unlock()
 			return a, nil
@@ -320,7 +364,12 @@ func (s *Store) ImportGithub(token string) (Account, error) {
 		s.mu.Unlock()
 		return Account{}, err
 	}
-	v := record{Account: Account{ID: newID, Provider: "github", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}, Token: token, NeedsResolution: true}
+	stored, err := s.tokenStored(token)
+	if err != nil {
+		s.mu.Unlock()
+		return Account{}, err
+	}
+	v := record{Account: Account{ID: newID, Provider: "github", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}, Token: stored, NeedsResolution: true}
 	r = append(r, v)
 	err = s.write(r)
 	a := s.status(v)
@@ -339,6 +388,13 @@ func (s *Store) canonical(id string) string {
 
 // resolveAll keeps rejected accounts visible so users can reconnect them.
 func (s *Store) resolveAll(ctx context.Context) error {
+	st, err := s.Vault.Status()
+	if err != nil {
+		return err
+	}
+	if st.Enabled && !st.Unlocked {
+		return nil
+	}
 	r, err := s.read()
 	if err != nil {
 		return err
@@ -375,7 +431,11 @@ func (s *Store) resolve(ctx context.Context, id string) error {
 	if s.github == nil {
 		return accountAuthError(r[i])
 	}
-	login, name, avatar, err := s.github.User(ctx, r[i].Token)
+	plain, err := s.tokenPlain(r[i].Token)
+	if err != nil {
+		return err
+	}
+	login, name, avatar, err := s.github.User(ctx, plain)
 	if err != nil {
 		if errors.Is(err, provider.ErrAuthRequired) {
 			s.invalid[id] = true
@@ -441,6 +501,13 @@ func (s *Store) Credentials(ctx context.Context, id, kind string) (provider.Cred
 		return provider.Credentials{}, id, missingAccountError()
 	}
 	if kind == "github" {
+		st, err := s.Vault.Status()
+		if err != nil {
+			return provider.Credentials{}, id, err
+		}
+		if st.Enabled && !st.Unlocked {
+			return provider.Credentials{}, id, provider.ErrLocked
+		}
 		// An already-connected ID can still refer to an identity duplicated by an
 		// unresolved migrated account. Resolve those before using its token too.
 		if e := s.resolve(ctx, id); e != nil {
@@ -461,7 +528,8 @@ func (s *Store) Credentials(ctx context.Context, id, kind string) (provider.Cred
 				return provider.Credentials{}, id, accountAuthError(v)
 			}
 			if kind == "github" {
-				return provider.Credentials{Token: v.Token}, id, nil
+				token, err := s.tokenPlain(v.Token)
+				return provider.Credentials{Token: token}, id, err
 			}
 			return provider.Credentials{Token: s.tokens[id].token}, id, nil
 		}

@@ -1,4 +1,4 @@
-import { cpSync, existsSync } from 'node:fs';
+import { cpSync, existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -19,9 +19,13 @@ function excalidrawFonts(): Plugin {
 }
 
 const base = process.env.BASE_PATH || '/';
+const wasmPath = fileURLToPath(new URL('./public/drawvault.wasm', import.meta.url));
 
 export default defineConfig({
   base,
+  define: {
+    __DRAWVAULT_WASM_SIZE__: JSON.stringify(existsSync(wasmPath) ? statSync(wasmPath).size : 0),
+  },
   plugins: [
     react(), tailwindcss(), excalidrawFonts(),
     VitePWA({

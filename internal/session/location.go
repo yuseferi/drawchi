@@ -159,6 +159,9 @@ func (m *Manager) ReplaceRemote(id string, loc provider.Location, scene string, 
 	if err != nil {
 		return Session{}, err
 	}
+	if err = m.blobs.Delete(thumbnailKey(id)); err != nil {
+		return Session{}, err
+	}
 	if err = m.blobs.Set(blobKey(id), scene); err != nil {
 		return Session{}, err
 	}
@@ -198,6 +201,9 @@ func (m *Manager) RestoreRevision(id string, original provider.Location, scene s
 	}
 	old, err := m.blobs.Get(blobKey(id))
 	if err != nil {
+		return Session{}, err
+	}
+	if err = m.blobs.Delete(thumbnailKey(id)); err != nil {
 		return Session{}, err
 	}
 	if err = m.blobs.Set(blobKey(id), scene); err != nil {

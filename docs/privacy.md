@@ -16,7 +16,9 @@ rename.
 | Scene JSON, including embedded images | IndexedDB `goexcali` / `scenes` | `goexcali_session_<id>` |
 | Connected accounts. For GitHub this includes **your token**, in plain text | `localStorage` | `goexcali_accounts` |
 | Default location for new sessions | `localStorage` | `goexcali_settings` |
-| Last opened session, tag filter | `localStorage` | `goexcali_active_session`, `goexcali_tag_filter` |
+| Last opened session, tag filter, theme, last backup time | `localStorage` | `goexcali_active_session`, `goexcali_tag_filter`, `goexcali_theme`, `goexcali_last_backup` |
+| Shape library, sidebar thumbnails | IndexedDB `goexcali` / `scenes` | `goexcali_library`, `goexcali_thumb_<id>` |
+| Encryption verifier (salt plus an encrypted check value, never the passphrase) | `localStorage` | `goexcali_vault` |
 
 **Google access tokens are never stored.** They stay in memory for about an hour and are
 gone when you close or reload the tab. Only the Google account's email, name, and photo URL
@@ -24,8 +26,26 @@ are saved, so the account can be listed.
 
 Clearing site data for the origin removes all of it.
 
+## Encryption (optional)
+
+With **Encryption** turned on in Storage settings:
+
+- Your passphrase is never stored. A key is derived from it (PBKDF2-SHA256, 600,000
+  iterations) and kept in memory until you lock drawvault or reload the page.
+- Stored GitHub tokens are encrypted at rest (AES-256-GCM).
+- Drawings you mark **Encrypt this drawing** are encrypted in the browser before upload and
+  saved as `.excalidraw.enc`. Each file has its own salt. GitHub and Google see only
+  ciphertext: no previews, diffs, or readable content.
+- There is no recovery. A forgotten passphrase makes encrypted files unreadable.
+
+## Backups
+
+**Back up everything** downloads a `.zip` to your computer: your drawings, tags, locations,
+settings, and shape library. GitHub tokens are included **only** if you tick the option,
+and then in plain text, so store that file carefully. Nothing is uploaded anywhere.
+
 > [!WARNING]
-> GitHub tokens are stored unencrypted. Anyone with access to your browser profile, and any
+> Unless encryption is on, GitHub tokens are stored unencrypted. Anyone with access to your browser profile, and any
 > script running on the same origin, can read them. Use a fine-grained token limited to the
 > repositories you draw in, with only **Contents** permission, give it an expiry, and don't
 > connect it on shared computers. If you deploy your own copy, don't host other untrusted

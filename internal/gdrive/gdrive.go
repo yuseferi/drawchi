@@ -219,11 +219,11 @@ func (c *Client) List(ctx context.Context, cred provider.Credentials, folder pro
 			return nil, err
 		}
 		for _, f := range result.Files {
-			if !strings.HasSuffix(f.Name, ".excalidraw") {
+			if !(strings.HasSuffix(f.Name, ".excalidraw") || strings.HasSuffix(f.Name, ".excalidraw.enc")) {
 				continue
 			}
 			size, _ := f.Size.Int64()
-			loc := provider.Location{Provider: "gdrive", AccountID: folder.AccountID}
+			loc := provider.Location{Provider: "gdrive", AccountID: folder.AccountID, Encrypted: strings.HasSuffix(f.Name, ".excalidraw.enc")}
 			if len(f.Parents) > 0 && f.Parents[0] == folder.FolderID {
 				loc.FolderName = folder.FolderName
 			}

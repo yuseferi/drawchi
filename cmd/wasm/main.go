@@ -304,6 +304,78 @@ func main() {
 		}
 		return w.WritePreview(ctx, s[0], s[1], s[2])
 	})
+	add("exportBackup", func(_ context.Context, v []js.Value) (any, error) {
+		if len(v) < 1 || v[0].Type() != js.TypeBoolean {
+			return nil, fmt.Errorf("includeAccounts must be a boolean: %w", provider.ErrInvalidInput)
+		}
+		return w.ExportBackup(v[0].Bool(), version)
+	})
+	add("importBackup", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 2)
+		if e != nil {
+			return nil, e
+		}
+		return w.ImportBackup(s[0], s[1])
+	})
+	add("searchSessions", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
+		if e != nil {
+			return nil, e
+		}
+		return m.Search(s)
+	})
+	add("setThumbnail", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 2)
+		if e != nil {
+			return nil, e
+		}
+		return nil, m.SetThumbnail(s[0], s[1])
+	})
+	add("getThumbnails", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
+		if e != nil {
+			return nil, e
+		}
+		var ids []string
+		if !strings.HasPrefix(strings.TrimSpace(s), "[") {
+			return nil, fmt.Errorf("ids must be an array: %w", provider.ErrInvalidInput)
+		}
+		if e = decode(s, &ids); e != nil {
+			return nil, e
+		}
+		return m.GetThumbnails(ids)
+	})
+	add("getLibrary", func(context.Context, []js.Value) (any, error) { return m.GetLibrary() })
+	add("getVaultStatus", func(context.Context, []js.Value) (any, error) { return w.VaultStatus() })
+	add("enableVault", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
+		if e != nil {
+			return nil, e
+		}
+		return w.EnableVault(s)
+	})
+	add("unlockVault", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
+		if e != nil {
+			return nil, e
+		}
+		return w.UnlockVault(s)
+	})
+	add("lockVault", func(context.Context, []js.Value) (any, error) { return w.LockVault() })
+	add("disableVault", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
+		if e != nil {
+			return nil, e
+		}
+		return w.DisableVault(s)
+	})
+	add("saveLibrary", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := arg(v, 0)
+		if e != nil {
+			return nil, e
+		}
+		return nil, m.SaveLibrary(s)
+	})
 	add("getSettings", func(context.Context, []js.Value) (any, error) { return w.GetSettings() })
 	add("setSettings", func(_ context.Context, v []js.Value) (any, error) {
 		s, e := arg(v, 0)

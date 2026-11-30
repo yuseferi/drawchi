@@ -34,9 +34,13 @@ the team's Drive folder. Quick ideas can stay right in your browser.
 
 ### Keep every drawing
 
-- **Unlimited drawings.** Switch between them instantly; every stroke autosaves.
-- **Tags and search.** Group drawings with tags, filter the sidebar, rename from the header.
-- **The full Excalidraw editor**: shapes, arrows, text, images, libraries, light and dark themes.
+- **Unlimited drawings.** Switch between them instantly; every stroke autosaves. Thumbnails
+  in the sidebar show you each drawing at a glance.
+- **Find anything.** Press **⌘K / Ctrl+K** to jump to a drawing or a command. Search matches
+  titles, tags, and the text inside your drawings.
+- **The full Excalidraw editor**: shapes, arrows, text, images, light and dark themes, and
+  **shape libraries** from [libraries.excalidraw.com](https://libraries.excalidraw.com),
+  shared across all your drawings.
 
 ### Save it where you work
 
@@ -66,6 +70,22 @@ and folder from lists.
   land.
 - **Installable.** Add drawvault to your dock or home screen like a native app.
 - **Export** to PNG or SVG, or copy a drawing to the clipboard.
+- **Back up everything** to a single `.zip` (with one `.excalidraw` file per drawing) and
+  restore it on any device. drawvault also asks your browser not to clear its storage
+  automatically.
+
+### Lock it down
+
+- **Encryption, optional.** A passphrase protects your stored GitHub token. You can also
+  encrypt individual drawings *before* they leave the browser (AES-256-GCM). GitHub or Drive
+  then hold only an unreadable `.excalidraw.enc` file. Share the passphrase with teammates who
+  should be able to open them.
+
+### Also from the terminal
+
+- **`drawvault` CLI.** Pull, push, check status, and browse history of a repo's diagrams
+  from the command line, with the same conflict-safe sync. Works in CI too.
+  [CLI guide](docs/cli.md)
 
 <p align="center"><img src="docs/assets/screenshot-wizard.png" alt="The Save to… wizard, review step: repository, branch, folder, and file name" width="720"></p>
 
@@ -79,6 +99,8 @@ and folder from lists.
 | Save to your own Google Drive | — | ✅ |
 | Version history and restore | — | ✅ |
 | Works offline, installable | ✅ | ✅ |
+| End-to-end encrypted storage | — | ✅ (optional) |
+| Command-line sync | — | ✅ |
 | Real-time collaboration | ✅ | — (use Excalidraw for live sessions) |
 
 drawvault uses the same open-source Excalidraw editor, and the files are standard
@@ -127,8 +149,13 @@ GitHub's one-click sign-in requires a server, and drawvault doesn't have one. Th
 GitHub's token page already filled in, so it takes about 30 seconds, once.
 
 **What happens if I clear my browser?**
-Drawings kept only in this browser would be lost. Drawings saved to GitHub or Drive are safe,
-and you can import them again from the Library.
+Drawings kept only in this browser would be lost, so use **Back up everything** (drawvault
+reminds you) or save them to GitHub or Drive. Synced drawings are safe; import them again
+from the Library.
+
+**What if I forget my encryption passphrase?**
+Encrypted drawings can't be recovered, by design. Nobody, including the developer, can open
+them without the passphrase. Encryption is off unless you turn it on.
 
 **Can I host my own copy?**
 Yes. Every release includes a ready-to-serve bundle, and any static host works. See
@@ -174,6 +201,8 @@ make dev        # builds the Wasm engine and starts Vite on http://localhost:517
 ## Roadmap
 
 - Shared drives in Google Drive
+- Google Drive and encrypted drawings in the CLI
+- A smaller, faster-loading engine (a fetch-based HTTP layer instead of Go's `net/http`)
 - Dropbox and OneDrive
 - One-click "Sign in with GitHub" (needs a GitHub App and a small token-exchange worker)
 
@@ -185,6 +214,7 @@ Have an idea? [Open a discussion](https://github.com/yuseferi/drawvault/discussi
 |---|---|
 | [GitHub sync](docs/github-sync.md) | Connecting, file paths, sync states, conflicts, limits |
 | [Google Drive](docs/google-drive.md) | Connecting Drive, permissions, staying signed in |
+| [CLI](docs/cli.md) | Installing and using the `drawvault` command |
 | [Privacy](docs/privacy.md) | What is stored where, and what leaves your browser |
 | [Deployment](docs/deployment.md) | GitHub Pages, forks, other static hosts |
 | [Architecture](docs/architecture.md) | Engine, providers, storage, design decisions |

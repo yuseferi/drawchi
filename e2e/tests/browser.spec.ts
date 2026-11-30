@@ -1,5 +1,6 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import { MockCloud } from '../mocks';
+import { execFileSync } from 'node:child_process';
 
 const test = base.extend<{ cloud: MockCloud }>({
   cloud: async ({ context }, use) => {
@@ -159,4 +160,85 @@ test('export downloads an SVG', async ({ page, cloud }) => {
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download SVG' }).click();
   expect((await download).suggestedFilename()).toMatch(/\.svg$/);
+});
+
+test('shape library import persists across sessions and reload', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  const item = { id: 'test-library-item', status: 'published', created: Date.now(), name: 'Test shapes', elements: [{ id: 'shape1', type: 'rectangle', x: 0, y: 0, width: 100, height: 60, angle: 0, strokeColor: '#000000', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 1, strokeStyle: 'solid', roughness: 1, opacity: 100, groupIds: [], frameId: null, roundness: null, seed: 1, version: 1, versionNonce: 1, isDeleted: false, boundElements: null, updated: 1, link: null, locked: false }] };
+  await page.route('https://libraries.excalidraw.com/test.excalidrawlib', route => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ type: 'excalidrawlib', version: 2, source: 'test', libraryItems: [item] }) }));
+  let confirmations = 0;
+  page.on('dialog', dialog => { confirmations++; void dialog.accept(); });
+  await page.evaluate(() => { window.location.hash = `addLibrary=${encodeURIComponent('https://libraries.excalidraw.com/test.excalidrawlib')}&token=x`; });
+  await expect.poll(async () => page.evaluate(async () => JSON.parse((await (window as any).drawvault.getLibrary()).data).length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
+  await page.getByRole('button', { name: 'New session' }).click();
+  await page.reload(); await expect(page.getByRole('button', { name: 'New session' })).toBeVisible();
+  await expect.poll(async () => page.evaluate(async () => JSON.parse((await (window as any).drawvault.getLibrary()).data).length)).toBe(1);
+  await page.getByRole('checkbox', { name: 'Library', exact: true }).check({ force: true });
+  await expect(page.getByText('Excalidraw Library', { exact: true })).toBeVisible();
+  expect(confirmations).toBe(1);
+  const browse = new URL(await page.getByRole('link', { name: 'Browse libraries' }).getAttribute('href') || '');
+  expect(browse.searchParams.get('referrer')).toBe(new URL('/', page.url()).href);
+  const token = browse.searchParams.get('token'); expect(token).toBeTruthy();
+  const before = confirmations;
+  await page.evaluate(({ token }) => { window.location.hash = `addLibrary=${encodeURIComponent('https://libraries.excalidraw.com/test.excalidrawlib')}&token=${token}`; }, { token });
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
+  expect(confirmations).toBe(before);
+});
+
+test('backup ZIP contains backup.json and merge restore adds a session', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  await page.getByRole('button', { name: 'Storage settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Storage' });
+  const download = page.waitForEvent('download'); await settings.getByRole('button', { name: 'Back up everything' }).click();
+  const saved = await download; const path = await saved.path(); expect(path).toBeTruthy();
+  expect(execFileSync('unzip', ['-l', path!], { encoding: 'utf8' })).toContain('backup.json');
+  const backup = JSON.parse(execFileSync('unzip', ['-p', path!, 'backup.json'], { encoding: 'utf8' }));
+  backup.sessions[0].meta.id = 'imported-session'; backup.sessions[0].meta.title = 'Restored drawing';
+  await settings.getByLabel('Restore from backup…').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+  await settings.getByRole('button', { name: 'Restore backup' }).click();
+  await expect(settings.getByText(/Restore complete: 1 added/)).toBeVisible();
+  await settings.getByRole('button', { name: 'Close settings' }).click();
+  await expect(page.getByRole('button', { name: /Restored drawing/ }).first()).toBeVisible();
+});
+
+test('command palette finds text inside a drawing', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  await page.evaluate(async () => { const api = (window as any).drawvault; const meta = (await api.listSessions()).data[0]; const session = (await api.loadSession(meta.id)).data; const scene = JSON.parse(session.sceneJSON); scene.elements = [{ id: 'text-search', type: 'text', text: 'nebula watermelon', originalText: 'nebula watermelon', isDeleted: false }]; const result = await api.saveSession(meta.id, JSON.stringify(scene)); if (!result.ok) throw new Error(result.error); });
+  await page.keyboard.press('ControlOrMeta+k');
+  const palette = page.getByRole('dialog', { name: 'Search and commands' });
+  await palette.getByLabel('Search drawings and commands').fill('nebula watermelon');
+  await expect(palette.getByText('nebula watermelon')).toBeVisible();
+});
+
+test('vault encrypts remote drawings and unlocks after reload', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  await page.getByRole('button', { name: 'Storage settings', exact: true }).click();
+  let settings = page.getByRole('dialog', { name: 'Storage' });
+  await settings.getByRole('button', { name: 'Enable', exact: true }).click();
+  await settings.getByLabel('New passphrase').fill('correct horse battery staple');
+  await settings.getByLabel('Confirm passphrase').fill('correct horse battery staple');
+  await settings.getByLabel("I understand a forgotten passphrase can't be recovered").check();
+  await settings.getByRole('button', { name: 'Enable encryption' }).click();
+  await expect(settings.getByText('Enabled · Unlocked')).toBeVisible({ timeout: 15000 });
+  await settings.getByRole('button', { name: 'Close settings' }).click();
+  await page.evaluate(async () => { const api = (window as any).drawvault; const meta = (await api.listSessions()).data[0]; const session = (await api.loadSession(meta.id)).data; const scene = JSON.parse(session.sceneJSON); scene.elements = [{ id: 'secret', type: 'text', text: 'secret nebula', originalText: 'secret nebula', isDeleted: false }]; await api.saveSession(meta.id, JSON.stringify(scene)); });
+  await page.getByRole('button', { name: 'Save to…' }).click();
+  const wizard = page.getByRole('dialog');
+  await wizard.getByRole('button', { name: /^GitHub/ }).click(); await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByLabel('Paste your token').fill('valid-token'); await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: /alice\/drawings/ }).click(); await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: /diagrams/ }).click(); await wizard.getByRole('button', { name: 'Next' }).click(); await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByLabel('Encrypt this drawing').check(); await wizard.getByRole('button', { name: 'Save here' }).click();
+  await expect.poll(() => cloud.puts, { timeout: 20000 }).toBe(1);
+  const payload = Buffer.from([...cloud.files.values()][0].content, 'base64').toString(); expect(JSON.parse(payload).type).toBe('drawvault-encrypted'); expect(payload).not.toContain('secret nebula');
+  await page.reload(); await expect(page.getByRole('button', { name: 'Sync', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Sync', exact: true }).click();
+  const unlock = page.getByRole('dialog', { name: 'Unlock drawvault' }); await unlock.getByLabel('Passphrase', { exact: true }).fill('incorrect password'); await unlock.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await expect(unlock.getByRole('alert')).toBeVisible({ timeout: 15000 });
+  await unlock.getByLabel('Passphrase', { exact: true }).fill('correct horse battery staple'); await unlock.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await expect(unlock).toHaveCount(0, { timeout: 15000 }); await expect.poll(() => cloud.puts, { timeout: 20000 }).toBe(2);
+  await page.getByRole('button', { name: 'Storage settings', exact: true }).click(); settings = page.getByRole('dialog', { name: 'Storage' });
+  await settings.getByRole('button', { name: 'Disable', exact: true }).click(); await settings.getByLabel('Current passphrase').fill('correct horse battery staple'); await settings.getByRole('button', { name: 'Disable encryption' }).click();
+  await expect(settings.getByRole('alert')).toContainText(/encrypt/i, { timeout: 15000 });
 });

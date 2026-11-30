@@ -331,7 +331,7 @@ func (c *Client) ListFolders(ctx context.Context, token, owner, repo, branch str
 				counts[name] = 0
 			}
 		}
-		if item.Type == "blob" && strings.HasSuffix(name, ".excalidraw") {
+		if item.Type == "blob" && (strings.HasSuffix(name, ".excalidraw") || strings.HasSuffix(name, ".excalidraw.enc")) {
 			counts[parent]++
 		}
 	}

@@ -297,6 +297,9 @@ func (m *Manager) Save(id, scene string) (Meta, error) {
 	if old == scene {
 		return items[i], nil
 	}
+	if err := m.blobs.Delete(thumbnailKey(id)); err != nil {
+		return Meta{}, err
+	}
 	if err := m.blobs.Set(blobKey(id), scene); err != nil {
 		return Meta{}, err
 	}
@@ -405,6 +408,9 @@ func (m *Manager) Delete(id string) error {
 	if err != nil {
 		return err
 	}
+	if err := m.blobs.Delete(thumbnailKey(id)); err != nil {
+		return err
+	}
 	if err := m.blobs.Delete(blobKey(id)); err != nil {
 		return err
 	}
@@ -476,6 +482,9 @@ func (m *Manager) UpsertRemote(path, sha, title, scene string, tags []string) (S
 	}
 	old, err := m.blobs.Get(blobKey(items[i].ID))
 	if err != nil {
+		return Session{}, err
+	}
+	if err := m.blobs.Delete(thumbnailKey(items[i].ID)); err != nil {
 		return Session{}, err
 	}
 	if err := m.blobs.Set(blobKey(items[i].ID), scene); err != nil {

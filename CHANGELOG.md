@@ -8,6 +8,28 @@ Conventional Commit messages. Each release's notes are on the
 
 ## Unreleased
 
+### Added
+
+- **Back up and restore:** one `.zip` with every drawing (`backup.json` plus one
+  `.excalidraw` per drawing), with merge or replace on restore. drawvault asks the browser for
+  persistent storage, and reminds you to back up browser-only drawings.
+- **Find faster:** sidebar thumbnails, a ⌘K / Ctrl+K command palette, and search inside
+  drawings (titles, tags, and canvas text, ignoring accents).
+- **Encryption (optional):** a passphrase vault encrypts stored GitHub tokens, and drawings
+  can be end-to-end encrypted (AES-256-GCM, PBKDF2-SHA256) and saved as `.excalidraw.enc`.
+- **`drawvault` CLI** for GitHub: `ls`, `pull`, `push`, `status`, `history`, `restore`,
+  `check`, with conflict-safe pushes (exit code 3) and `--json`. Binaries are attached to every
+  release.
+- A loading progress bar for the engine. The engine is preloaded and optimized with
+  `wasm-opt`.
+
+### Fixed
+
+- **Shape libraries:** "Add to Excalidraw" on libraries.excalidraw.com now adds the library,
+  and library items persist across reloads and drawings.
+
+## v0.6.2
+
 ### Fixed
 
 - A drawing linked to a disconnected or removed account no longer offers Sync and fails

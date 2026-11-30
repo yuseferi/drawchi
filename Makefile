@@ -10,6 +10,15 @@ wasm:
 		cp "$(shell go env GOROOT)/misc/wasm/wasm_exec.js" web/public/wasm_exec.js; \
 	fi
 	GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o web/public/drawvault.wasm ./cmd/wasm
+	@if command -v wasm-opt >/dev/null 2>&1; then \
+		set -e; tmp=$$(mktemp web/public/drawvault-opt.XXXXXX); \
+		trap 'rm -f "$$tmp"' EXIT; \
+		wasm-opt --enable-bulk-memory --enable-nontrapping-float-to-int -Oz web/public/drawvault.wasm -o "$$tmp"; \
+		chmod 644 "$$tmp"; \
+		mv "$$tmp" web/public/drawvault.wasm; \
+	else \
+		echo 'wasm-opt not found; using unoptimized Wasm'; \
+	fi
 
 dev: wasm
 	cd web && npm run dev

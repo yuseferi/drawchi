@@ -347,10 +347,11 @@ func (c *Client) List(ctx context.Context, cred provider.Credentials, folder pro
 	}
 	entries := []provider.Entry{}
 	for _, f := range contents {
-		if f.Type != "file" || !strings.HasSuffix(f.Name, ".excalidraw") {
+		if f.Type != "file" || !(strings.HasSuffix(f.Name, ".excalidraw") || strings.HasSuffix(f.Name, ".excalidraw.enc")) {
 			continue
 		}
 		loc := folder
+		loc.Encrypted = strings.HasSuffix(f.Name, ".excalidraw.enc")
 		loc.Path = f.Path
 		if loc.Path == "" {
 			loc.Path = path.Join(folder.Path, f.Name)

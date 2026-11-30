@@ -167,7 +167,7 @@ func TestList(t *testing.T) {
 			if r.URL.Query().Get("ref") != "main" {
 				t.Error(r.URL)
 			}
-			fmt.Fprint(w, `[{"name":"a.excalidraw","path":"diagrams/a.excalidraw","type":"file","sha":"abc","size":10,"html_url":"url"},{"name":"note.txt","type":"file"},{"name":"folder.excalidraw","type":"dir"}]`)
+			fmt.Fprint(w, `[{"name":"a.excalidraw","path":"diagrams/a.excalidraw","type":"file","sha":"abc","size":10,"html_url":"url"},{"name":"secret.excalidraw.enc","path":"diagrams/secret.excalidraw.enc","type":"file","sha":"secret"},{"name":"note.txt","type":"file"},{"name":"folder.excalidraw","type":"dir"}]`)
 		case "/repos/o/r/contents/missing":
 			http.NotFound(w, r)
 		case "/repos/o/r/contents/empty":
@@ -183,13 +183,16 @@ func TestList(t *testing.T) {
 	folder := testLoc
 	folder.Path = "diagrams"
 	files, err := c.List(context.Background(), testCred, folder)
-	if err != nil || len(files) != 1 {
+	if err != nil || len(files) != 2 {
 		t.Fatalf("list %#v %v", files, err)
 	}
 	want := folder
 	want.Path, want.Branch, want.Name, want.Rev, want.WebURL = "diagrams/a.excalidraw", "main", "a.excalidraw", "abc", "url"
 	if !reflect.DeepEqual(files[0], provider.Entry{Name: "a.excalidraw", Location: want, Size: 10}) {
 		t.Fatalf("entry %#v", files[0])
+	}
+	if files[1].Name != "secret.excalidraw.enc" || !files[1].Location.Encrypted {
+		t.Fatal(files[1])
 	}
 	for _, p := range []string{"missing", "empty"} {
 		folder.Path = p

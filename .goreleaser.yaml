@@ -8,7 +8,24 @@ before:
     - sh -c 'tar -czf web/drawvault-web_{{ .Version }}.tar.gz -C web/dist .'
 
 builds:
-  - skip: true
+  - id: drawvault
+    main: ./cmd/drawvault
+    binary: drawvault
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+archives:
+  - id: drawvault
+    ids: [drawvault]
+    name_template: 'drawvault_{{ .Version }}_{{ .Os }}_{{ .Arch }}'
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
 
 checksum:
   name_template: SHA256SUMS

@@ -232,13 +232,14 @@ func TestListPaginationAndFiltering(t *testing.T) {
 				if calls == 1 {
 					io.WriteString(w, `{"nextPageToken":"next","files":[{"id":"1","name":"one.excalidraw","version":"2","size":"123","modifiedTime":"when","webViewLink":"https://one","parents":["folder"]},{"id":"no","name":"bad.excalidraw.bak"}]}`)
 				} else {
-					io.WriteString(w, `{"files":[{"id":"2","name":"two.excalidraw","version":"3","size":"4","parents":["other"]}]}`)
+					io.WriteString(w, `{"files":[{"id":"2","name":"two.excalidraw","version":"3","size":"4","parents":["other"]},{"id":"3","name":"secret.excalidraw.enc","version":"4"}]}`)
 				}
 			})
 			got, err := c.List(ctx, cred, provider.Location{AccountID: "account", FolderID: folder})
 			want := []provider.Entry{
 				{Name: "one.excalidraw", Size: 123, ModifiedAt: "when", Location: provider.Location{Provider: "gdrive", AccountID: "account", FileID: "1", FolderID: "folder", Name: "one.excalidraw", Rev: "2", WebURL: "https://one"}},
 				{Name: "two.excalidraw", Size: 4, Location: provider.Location{Provider: "gdrive", AccountID: "account", FileID: "2", FolderID: "other", Name: "two.excalidraw", Rev: "3"}},
+				{Name: "secret.excalidraw.enc", Location: provider.Location{Provider: "gdrive", AccountID: "account", FileID: "3", Name: "secret.excalidraw.enc", Rev: "4", Encrypted: true}},
 			}
 			if err != nil || calls != 2 || !reflect.DeepEqual(got, want) {
 				t.Fatalf("List = %+v, %v, calls=%d", got, err, calls)

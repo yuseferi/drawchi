@@ -64,6 +64,11 @@ func (w *Workspace) loadRevision(ctx context.Context, s session.Session, revisio
 	if revisionID == "" || s.Location.Provider == "browser" || s.Location.Rev == "" || (s.Location.Provider == "github" && s.Location.Path == "") || (s.Location.Provider == "gdrive" && s.Location.FileID == "") {
 		return RevisionContent{}, invalid("revision unavailable")
 	}
+	if s.Location.Encrypted {
+		if err := w.Accounts.Vault.RequireUnlocked(); err != nil {
+			return RevisionContent{}, err
+		}
+	}
 	list, err := w.ListHistory(ctx, s.ID)
 	if err != nil {
 		return RevisionContent{}, err
@@ -87,6 +92,12 @@ func (w *Workspace) loadRevision(ctx context.Context, s session.Session, revisio
 	w.observe(s.Location, err)
 	if err != nil {
 		return RevisionContent{}, err
+	}
+	if s.Location.Encrypted {
+		data, err = w.Accounts.Vault.Open(data)
+		if err != nil {
+			return RevisionContent{}, err
+		}
 	}
 	tags, err := session.SceneTags(data)
 	if err != nil {
@@ -132,6 +143,9 @@ func (w *Workspace) WritePreview(ctx context.Context, id, format, encoded string
 	s, err := w.Sessions.Load(id)
 	if err != nil {
 		return nil, err
+	}
+	if s.Location.Encrypted {
+		return nil, invalid("encrypted locations cannot have previews")
 	}
 	if s.Location.Provider == "browser" {
 		return nil, invalid("browser sessions have no remote preview")

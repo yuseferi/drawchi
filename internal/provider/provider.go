@@ -20,6 +20,7 @@ type Location struct {
 	FolderID   string `json:"folderId"`
 	FolderName string `json:"folderName"`
 	Name       string `json:"name"`
+	Encrypted  bool   `json:"encrypted"`
 	Rev        string `json:"rev"`
 	WebURL     string `json:"webUrl"`
 	Label      string `json:"label"`
@@ -110,12 +111,14 @@ func (e *ConflictError) Error() string {
 // Classified errors. Providers wrap them (fmt.Errorf("...: %w", ErrX)) with a
 // human-readable message; the bridge maps them to Result.code.
 var (
-	ErrAuthRequired = errors.New("auth_required")
-	ErrNotFound     = errors.New("not_found")
-	ErrForbidden    = errors.New("forbidden")
-	ErrRateLimited  = errors.New("rate_limited")
-	ErrNetwork      = errors.New("network")
-	ErrInvalidInput = errors.New("invalid_input")
+	ErrAuthRequired  = errors.New("auth_required")
+	ErrNotFound      = errors.New("not_found")
+	ErrForbidden     = errors.New("forbidden")
+	ErrRateLimited   = errors.New("rate_limited")
+	ErrNetwork       = errors.New("network")
+	ErrInvalidInput  = errors.New("invalid_input")
+	ErrLocked        = errors.New("locked")
+	ErrBadPassphrase = errors.New("bad_passphrase")
 )
 
 // Code maps an error to the Result.code string used by the bridge.
@@ -138,6 +141,10 @@ func Code(err error) string {
 		return "network"
 	case errors.Is(err, ErrInvalidInput):
 		return "invalid_input"
+	case errors.Is(err, ErrLocked):
+		return "locked"
+	case errors.Is(err, ErrBadPassphrase):
+		return "bad_passphrase"
 	}
 	return ""
 }

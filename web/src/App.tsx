@@ -11,6 +11,7 @@ import { useOnline } from './hooks/useOnline';
 import { onUpdateAvailable, canInstall, onInstallAvailable, promptInstall, isStandalone } from './pwa';
 import { connectGoogle, forgetGoogle, pickGoogle, prepareGoogle } from './google';
 import { useGoWasm } from './hooks/useGoWasm';
+import { storageState } from './storageState';
 import type { Account, ConflictInfo, Location, RemoteEntry, Result, Session, SessionMeta, Settings } from './types/drawvault';
 
 // legacy prefix kept for data compatibility
@@ -59,7 +60,8 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [groups, setGroups] = useState<LibraryGroup[]>([]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [modal, setModal] = useState<'settings' | 'wizard' | 'default' | null>(null);
+  const [modal, setModal] = useState<'settings' | 'wizard' | 'default' | 'fix' | null>(null);
+  const [wizardProvider, setWizardProvider] = useState<'github' | 'gdrive' | undefined>();
   const [settingsAccountId, setSettingsAccountId] = useState<string | null>(null);
   const [conflict, setConflict] = useState<{ id: string; info: ConflictInfo } | null>(null);
   const [retry, setRetry] = useState<{ accountId: string; work: () => Promise<void>; attempted: boolean } | null>(null);
@@ -86,16 +88,17 @@ export default function App() {
     return dataOrThrow(result);
   }, [accounts]);
   const libraryFolders = useCallback(() => {
-    const unique = new Map<string, Location>();
+    const unique = new Map<string, { location: Location; isDefault: boolean }>();
     const add = (location: Location, isDefault: boolean) => {
       if (location.provider === 'browser') return;
       const folder = location.provider === 'github' ? { ...location, path: isDefault ? location.path : location.path.split('/').slice(0, -1).join('/') } : location;
       const key = location.provider === 'github' ? JSON.stringify([location.provider, location.accountId, location.owner, location.repo, location.branch, folder.path]) : JSON.stringify([location.provider, location.accountId, location.folderId]);
-      unique.set(key, folder);
+      if (accountsAvailable && storageState(location, accounts) === 'missing' && !isDefault) return;
+      unique.set(key, { location: folder, isDefault });
     };
     sessions.forEach(s => add(s.location, false)); if (settings.defaultLocation) add(settings.defaultLocation, true);
-    return [...unique].map(([key, location]) => ({ key, location, label: location.provider === 'github' ? `GitHub · ${location.owner}/${location.repo} / ${location.path || 'root'}` : `Drive · ${location.folderName || 'My Drive'}`, entries: [] as RemoteEntry[], status: 'loading' as const }));
-  }, [sessions, settings]);
+    return [...unique].map(([key, { location, isDefault }]) => ({ key, location, label: location.provider === 'github' ? `GitHub · ${location.owner}/${location.repo} / ${location.path || 'root'}` : `Drive · ${location.folderName || 'My Drive'}`, entries: [] as RemoteEntry[], status: isDefault && accountsAvailable && storageState(location, accounts) === 'missing' ? 'missing' as const : 'loading' as const }));
+  }, [sessions, settings, accounts, accountsAvailable]);
   const loadLibraryGroup = useCallback(async (group: LibraryGroup, account: Account | undefined, generation: number) => {
     if (!api) return;
     const update = (patch: Partial<LibraryGroup>) => { if (libraryGeneration.current === generation) setGroups(previous => previous.map(item => item.key === group.key ? { ...item, ...patch } : item)); };
@@ -113,7 +116,7 @@ export default function App() {
     const generation = ++libraryGeneration.current;
     const folders = libraryFolders();
     setGroups(folders);
-    folders.forEach(folder => { void loadLibraryGroup(folder, accounts.find(a => a.id === folder.location.accountId), generation); });
+    folders.forEach(folder => { if (folder.status !== 'missing') void loadLibraryGroup(folder, accounts.find(a => a.id === folder.location.accountId), generation); });
   }, [api, accountsLoaded, libraryFolders, accounts, loadLibraryGroup]);
   const retryLibraryGroup = async (group: LibraryGroup) => {
     let account = accounts.find(a => a.id === group.location.accountId);
@@ -196,7 +199,7 @@ export default function App() {
     const session = dataOrThrow(await api!.createSession('Untitled drawing'));
     if (session) { activate(session); await refreshSessions(); }
   }, true);
-  const select = (id: string) => { if (id === active?.id) return; void action(async () => { if (active && settings.autoSync && online && active.location.provider !== 'browser' && accounts.find(a => a.id === active.location.accountId)?.status === 'ok') { const current = dataOrThrow(await api!.loadSession(active.id)); if (current?.syncStatus === 'modified') await sync(active.id, active.location.accountId, 'push', true); } const session = dataOrThrow(await api!.loadSession(id)); if (session) activate(session); }, true); };
+  const select = (id: string) => { if (id === active?.id || busy || !api) return; const previousId = active?.id; localStorage.setItem(ACTIVE_KEY, id); void action(async () => { try { if (!(await flush(true))) { if (previousId) localStorage.setItem(ACTIVE_KEY, previousId); return; } if (active && settings.autoSync && online && accountsAvailable && storageState(active.location, accounts) === 'ok') { const current = dataOrThrow(await api!.loadSession(active.id)); if (current?.syncStatus === 'modified') await sync(active.id, active.location.accountId, 'push', true); } const session = dataOrThrow(await api!.loadSession(id)); if (session) activate(session); else if (previousId) localStorage.setItem(ACTIVE_KEY, previousId); } catch (e) { if (previousId) localStorage.setItem(ACTIVE_KEY, previousId); throw e; } }); };
   const rename = (id: string, title: string) => void action(async () => { dataOrThrow(await api!.renameSession(id, title)); await refreshSessions(); });
   const updateTags = async (id: string, next: string[]) => {
     if (!api?.setSessionTags) throw new Error('Tags are unavailable. Rebuild the Go engine to use them.');
@@ -225,9 +228,14 @@ export default function App() {
     setSyncing(true);
     try {
       if (!navigator.onLine) throw new Error('Connect to the internet to sync this drawing.');
+      const current = dataOrThrow(await api!.loadSession(id));
+      const freshAccounts = dataOrThrow(await api!.listAccounts()) || [];
+      if (!current || storageState(current.location, freshAccounts) !== 'ok' || current.location.accountId !== accountId) { setAccounts(freshAccounts); return; }
       let previewScene: Session | null = null;
-      if (mode === 'push' && settings.previewFormat !== 'none') { try { previewScene = dataOrThrow(await api!.loadSession(id)); } catch { /* The drawing still syncs if preview capture fails. */ } }
-      const result = remoteResult(await api!.syncSession(id, mode), accountId);
+      if (mode === 'push' && settings.previewFormat !== 'none') previewScene = current;
+      const syncResult = await api!.syncSession(id, mode);
+      if (!syncResult.ok && syncResult.code === 'auth_required') { try { await refreshAccounts(); } catch { /* Keep the existing storage state if accounts cannot be refreshed. */ } return; }
+      const result = remoteResult(syncResult, accountId);
       if (result?.conflict) { if (!conflictShown.current.has(id)) { const info = result.conflict; setConflict(previous => { if (previous) return previous; conflictShown.current.add(id); return { id, info }; }); } await refreshSessions(); return; }
       conflictShown.current.delete(id);
       if (result) onSuccess?.();
@@ -244,7 +252,17 @@ export default function App() {
       }
     } finally { setSyncing(false); }
   };
-  const push = () => { if (!active) return; if (active.location.provider === 'browser') { setModal('wizard'); return; } if (active.syncStatus === 'conflict') { setConflict({ id: active.id, info: { remoteRev: '', remoteModifiedAt: '', remoteWebUrl: active.location.webUrl } }); return; } void action(() => sync(active.id, active.location.accountId, 'push'), true); };
+  const push = () => {
+    if (!active) return;
+    const state = storageState(active.location, accounts);
+    if (state === 'browser') { setWizardProvider(undefined); setModal('wizard'); return; }
+    if (!accountsAvailable) return;
+    if (state === 'missing') { setModal('fix'); return; }
+    if (state === 'invalid') { setSettingsAccountId(active.location.accountId); setModal('settings'); return; }
+    if (state === 'needs_auth') { const account = accounts.find(a => a.id === active.location.accountId); void action(async () => { const connected = await connectGoogle(api!, account?.login, true); await refreshAccounts(); if (connected.id !== active.location.accountId) throw new Error('Please reconnect the Google account linked to this drawing.'); }); return; }
+    if (active.syncStatus === 'conflict') { setConflict({ id: active.id, info: { remoteRev: '', remoteModifiedAt: '', remoteWebUrl: active.location.webUrl } }); return; }
+    void action(() => sync(active.id, active.location.accountId, 'push'), true);
+  };
   const importEntry = (entry: RemoteEntry) => void action(async () => { if (entry.linkedSessionId) { const linked = dataOrThrow(await api!.loadSession(entry.linkedSessionId)); if (linked) activate(linked); return; } const session = remoteResult(await api!.importRemote(JSON.stringify(entry.location)), entry.location.accountId); if (session) { activate(session); await refreshSessions(); } }, true);
   const exportDrawing = (format: 'json' | 'png' | 'svg' | 'copy') => void action(async () => {
     if (!active) return;
@@ -263,8 +281,6 @@ export default function App() {
     const list = dataOrThrow(await api.listSessions()) || [];
     const freshAccounts = dataOrThrow(await api.listAccounts()) || [];
     let count = 0;
-    let needsAuth: Account | undefined;
-    const expiredAccounts = new Set<string>();
     let failed = false;
     for (const entry of list) {
       if (!onlineRef.current || !navigator.onLine) break;
@@ -272,21 +288,12 @@ export default function App() {
       try {
         const current = dataOrThrow(await api.loadSession(entry.id));
         if (!current || current.location.provider === 'browser' || current.syncStatus !== 'modified') continue;
-        const account = freshAccounts.find(a => a.id === current.location.accountId);
-        if (current.location.provider === 'gdrive' && (!account || account.status !== 'ok' || expiredAccounts.has(current.location.accountId))) { if (account && !needsAuth) needsAuth = account; continue; }
+        if (storageState(current.location, freshAccounts) !== 'ok') continue;
         await sync(current.id, current.location.accountId, 'push', true, () => { count++; });
-      } catch (error) {
-        const accountId = (error as { accountId?: string })?.accountId;
-        const account = freshAccounts.find(a => a.id === accountId && a.provider === 'gdrive');
-        if (account) { expiredAccounts.add(account.id); if (!needsAuth) needsAuth = account; }
-        else failed = true;
-      }
+      } catch { failed = true; }
     }
     if (failed) setBackgroundError('Some drawings could not be synced. They will remain modified.');
-    if (needsAuth) {
-      setRetry({ accountId: needsAuth.id, attempted: false, work: drainOfflineQueue });
-      setNotice({ text: `${count ? `Synced ${count} ${count === 1 ? 'drawing' : 'drawings'}. ` : ''}Google Drive needs your permission again.`, error: true });
-    } else if (count) setNotice({ text: `Synced ${count} ${count === 1 ? 'drawing' : 'drawings'}.`, error: false });
+    if (count) setNotice({ text: `Synced ${count} ${count === 1 ? 'drawing' : 'drawings'}.`, error: false });
   };
   useEffect(() => {
     if (!previousOnline.current && online && settings.autoSync) { queueRequested.current = true; setQueuePending(true); }
@@ -303,28 +310,27 @@ export default function App() {
   }, [queuePending, api, accountsLoaded, busy, online, settings.autoSync]);
 
   useEffect(() => {
-    if (!api || !active || !settings.autoSync || active.location.provider === 'browser') return;
+    if (!api || !active || !settings.autoSync || !accountsAvailable || storageState(active.location, accounts) !== 'ok') return;
     if (active.syncStatus === 'conflict') { if (!conflictShown.current.has(active.id)) { conflictShown.current.add(active.id); setConflict({ id: active.id, info: { remoteRev: '', remoteModifiedAt: '', remoteWebUrl: active.location.webUrl } }); } return; }
     if (active.syncStatus !== 'modified' || !online || busy || syncing || queueRequested.current || queueRunning.current) return;
-    const account = accounts.find(a => a.id === active.location.accountId);
-    if (account?.provider === 'gdrive' && account.status !== 'ok') { if (!retry) { setRetry({ accountId: account.id, work: async () => { await sync(active.id, active.location.accountId, 'push', true); }, attempted: false }); setNotice({ text: 'Google Drive needs your permission again.', error: true }); } return; }
     const id = active.id; const accountId = active.location.accountId;
     const timeout = setTimeout(() => { lastEditAt.current = Date.now(); void action(() => sync(id, accountId, 'push', true), true); }, Math.max(0, (settings.autoSyncDelaySec || 30) * 1000 - (Date.now() - lastEditAt.current)));
     return () => clearTimeout(timeout);
-  }, [api, active?.id, active?.syncStatus, active?.location.accountId, active?.location.provider, settings.autoSync, settings.autoSyncDelaySec, online, busy, syncing, editSerial, accounts]);
+  }, [api, active?.id, active?.syncStatus, active?.location.accountId, active?.location.provider, settings.autoSync, settings.autoSyncDelaySec, online, busy, syncing, editSerial, accounts, accountsAvailable]);
 
   if (wasmError) return <div className="state-screen"><div className="state-mark"><BrandGlyph size={46}/></div><div className="state-card"><AlertCircle size={26}/><h1>Couldn't start your workspace</h1><p>{wasmError}</p><p>Build the Go engine first, then reload this page.</p><code>make wasm</code><button className="button button-dark" onClick={() => window.location.reload()}>Try again</button></div></div>;
   if (!api) return <div className="state-screen"><div className="state-mark"><BrandGlyph size={46}/></div><LoaderCircle className="spin loading-spinner" size={27}/><p>Preparing your workspace<span className="loading-dots">...</span></p></div>;
   let initialData: Parameters<typeof Excalidraw>[0]['initialData'] = undefined;
   if (active) { try { initialData = JSON.parse(active.sceneJSON); } catch { initialData = undefined; } }
   return <div className="app-shell">
-    <Sidebar sessions={sessions} tags={tags} filter={filter} onFilter={changeFilter} onEditTags={editTags} activeId={active?.id} groups={groups} collapsed={sidebarCollapsed} busy={busy} backgroundError={backgroundError} onToggle={() => setSidebarCollapsed(true)} onNew={create} onSelect={select} onRename={rename} onDelete={remove} onImport={importEntry} onImportDrive={location => void action(async () => { const file = await pickGoogle('file', location.accountId); const session = remoteResult(await api.importRemote(JSON.stringify({ provider: 'gdrive', accountId: location.accountId, fileId: file.id })), location.accountId); if (session) { activate(session); await refreshSessions(); } }, true)} onRefresh={refreshRemote} onRetryGroup={group => void retryLibraryGroup(group)} onPrepareGoogle={() => { void prepareGoogle().catch(() => {}); }} onReconnect={group => { const account = accounts.find(a => a.id === group.location.accountId); if (group.location.provider === 'github') { setSettingsAccountId(account?.id || group.location.accountId); setModal('settings'); return; } void (async () => { try { const connected = await connectGoogle(api, account?.login, true); await refreshAccounts(); await loadLibraryGroup(group, connected, libraryGeneration.current); } catch (e) { setGroups(previous => previous.map(item => item.key === group.key ? { ...item, status: 'auth', error: message(e) } : item)); } })(); }} onSettings={() => { setSettingsAccountId(null); setModal('settings'); }}/>
-    <main className="workspace"><TopBar active={active} tags={tags} tagFocus={tagFocus} onRename={rename} onSetTags={updateTags} onMenu={() => setSidebarCollapsed((x) => !x)} onPush={push} onPull={() => { if (active) void action(() => sync(active.id, active.location.accountId, 'pull'), true); }} onExport={exportDrawing} onHistory={() => setHistoryOpen(true)} online={online} syncLabel={active?.location.provider !== 'browser' ? (syncing ? 'Saving…' : !online && settings.autoSync && active?.syncStatus === 'modified' ? 'Offline – will sync' : active?.syncStatus === 'synced' ? 'Saved' : '') : ''} exportDark={exportDark} onExportDark={setExportDark} onSettings={() => setModal('settings')} onChangeLocation={() => setModal('wizard')} onMoveBrowser={() => { if (active) void action(async () => { dataOrThrow(await api.setLocation(active.id, JSON.stringify({ provider: 'browser' }))); await refreshSessions(); setNotice({ text: 'Drawing moved to this browser. The remote file was not deleted.', error: false }); }, true); }} busy={busy}/>
+    <Sidebar sessions={sessions} tags={tags} filter={filter} onFilter={changeFilter} onEditTags={editTags} activeId={active?.id} groups={groups} collapsed={sidebarCollapsed} busy={busy} backgroundError={backgroundError} onToggle={() => setSidebarCollapsed(true)} onNew={create} onSelect={select} onRename={rename} onDelete={remove} onImport={importEntry} onImportDrive={location => void action(async () => { const file = await pickGoogle('file', location.accountId); const session = remoteResult(await api.importRemote(JSON.stringify({ provider: 'gdrive', accountId: location.accountId, fileId: file.id })), location.accountId); if (session) { activate(session); await refreshSessions(); } }, true)} onRefresh={refreshRemote} onRetryGroup={group => void retryLibraryGroup(group)} onPrepareGoogle={() => { void prepareGoogle().catch(() => {}); }} onReconnect={group => { if (group.status === 'missing') { setSettingsAccountId(null); setModal('settings'); return; } const account = accounts.find(a => a.id === group.location.accountId); if (group.location.provider === 'github') { setSettingsAccountId(account?.id || group.location.accountId); setModal('settings'); return; } void (async () => { try { const connected = await connectGoogle(api, account?.login, true); await refreshAccounts(); await loadLibraryGroup(group, connected, libraryGeneration.current); } catch (e) { setGroups(previous => previous.map(item => item.key === group.key ? { ...item, status: 'auth', error: message(e) } : item)); } })(); }} onSettings={() => { setSettingsAccountId(null); setModal('settings'); }}/>
+    <main className="workspace"><TopBar active={active} storage={active ? storageState(active.location, accounts) : 'browser'} storageLoading={!accountsAvailable} tags={tags} tagFocus={tagFocus} onRename={rename} onSetTags={updateTags} onMenu={() => setSidebarCollapsed((x) => !x)} onPush={push} onPull={() => { if (active) void action(() => sync(active.id, active.location.accountId, 'pull'), true); }} onExport={exportDrawing} onHistory={() => setHistoryOpen(true)} online={online} syncLabel={active?.location.provider !== 'browser' ? (syncing ? 'Saving…' : !online && settings.autoSync && active?.syncStatus === 'modified' ? 'Offline – will sync' : active?.syncStatus === 'synced' ? 'Saved' : '') : ''} exportDark={exportDark} onExportDark={setExportDark} onSettings={() => setModal('settings')} onChangeLocation={() => { setWizardProvider(undefined); setModal('wizard'); }} onMoveBrowser={() => { if (active) void action(async () => { dataOrThrow(await api.setLocation(active.id, JSON.stringify({ provider: 'browser' }))); await refreshSessions(); setNotice({ text: 'Drawing moved to this browser. The remote file was not deleted.', error: false }); }, true); }} busy={busy}/>
       <div className={`canvas-wrap ${busy ? 'canvas-busy' : ''}`}>{active ? <Excalidraw key={`${active.id}-${sceneKey}`} initialData={initialData} theme={effectiveTheme} onChange={(elements, appState, files) => scheduleSave(active.id, serializeAsJSON(elements, appState, files, 'local'))}/> : <div className="empty-canvas"><div className="empty-art"><span><BrandGlyph size={57}/></span><i/><b/></div><span className="eyebrow">A LITTLE SPACE FOR BIG IDEAS</span><h1>Start with a blank canvas.</h1><p>Draw it out, make it yours, and keep all your ideas in one place.</p><button className="button button-dark" onClick={create} disabled={busy}><Plus size={17}/> Create a session <ArrowUpRight size={16}/></button></div>}</div>
       <div className="workspace-footer"><span><span className="online-dot"/> YOUR CREATIVE SPACE</span><span>MADE FOR IDEAS, BIG &amp; SMALL <span className="footer-spark"><BrandGlyph size={18}/></span></span></div>
     </main>
-    {modal === 'settings' && <StorageSettings api={api} settings={settings} onSettings={async patch => { const next = dataOrThrow(await api.setSettings(JSON.stringify(patch))); if (next) setSettings({ ...DEFAULT_SETTINGS, ...next }); }} theme={theme} onTheme={setTheme} installAvailable={installAvailable} onInstall={() => { void promptInstall(); }} accounts={accounts} location={settings.defaultLocation} focusAccountId={settingsAccountId} onClose={() => { setSettingsAccountId(null); setModal(null); }} onAdd={() => { setSettingsAccountId(null); setModal('default'); }} onAccountsChanged={refreshAccounts} onDisconnect={async a => { dataOrThrow(await api.disconnectAccount(a.id)); if (a.provider === 'gdrive') forgetGoogle(a.id); await refreshAccounts(); }} onReconnect={async a => { if (a.provider === 'gdrive') { await connectGoogle(api, a.login, true); await refreshAccounts(); } }}/>} 
-    {(modal === 'wizard' || modal === 'default') && <StorageWizard api={api} accounts={accounts} title={active?.title || 'Untitled drawing'} defaultLocation={settings.defaultLocation} isDefault={modal === 'default'} onClose={() => setModal(modal === 'default' ? 'settings' : null)} onAccountsChanged={refreshAccounts} onComplete={async location => { if (modal === 'default') { const next = remoteResult(await api.setSettings(JSON.stringify({ defaultLocation: location.provider === 'browser' ? null : location })), location.accountId || ''); if (next) setSettings(next); setModal('settings'); return; } if (!active || !(await flush(true))) return; remoteResult(await api.setLocation(active.id, JSON.stringify(location)), location.accountId || ''); await refreshSessions(); setModal(null); if (location.provider !== 'browser') void action(() => sync(active.id, location.accountId || '', 'push')); else setNotice({ text: 'Drawing saved in this browser.', error: false }); }}/>} 
+    {modal === 'settings' && <StorageSettings api={api} settings={settings} onSettings={async patch => { const next = dataOrThrow(await api.setSettings(JSON.stringify(patch))); if (next) setSettings({ ...DEFAULT_SETTINGS, ...next }); }} theme={theme} onTheme={setTheme} installAvailable={installAvailable} onInstall={() => { void promptInstall(); }} accounts={accounts} location={settings.defaultLocation} focusAccountId={settingsAccountId} onClose={() => { setSettingsAccountId(null); setModal(null); }} onAdd={() => { setSettingsAccountId(null); setWizardProvider(undefined); setModal('default'); }} onAccountsChanged={refreshAccounts} onDisconnect={async a => { dataOrThrow(await api.disconnectAccount(a.id)); if (a.provider === 'gdrive') forgetGoogle(a.id); await refreshAccounts(); }} onReconnect={async a => { if (a.provider === 'gdrive') { await connectGoogle(api, a.login, true); await refreshAccounts(); } }}/>} 
+    {(modal === 'wizard' || modal === 'default') && <StorageWizard api={api} initialProvider={modal === 'wizard' ? wizardProvider : undefined} accounts={accounts} title={active?.title || 'Untitled drawing'} defaultLocation={settings.defaultLocation} isDefault={modal === 'default'} onClose={() => setModal(modal === 'default' ? 'settings' : null)} onAccountsChanged={refreshAccounts} onComplete={async location => { if (modal === 'default') { const next = remoteResult(await api.setSettings(JSON.stringify({ defaultLocation: location.provider === 'browser' ? null : location })), location.accountId || ''); if (next) setSettings(next); setModal('settings'); return; } if (!active || !(await flush(true))) return; remoteResult(await api.setLocation(active.id, JSON.stringify(location)), location.accountId || ''); await refreshSessions(); setModal(null); if (location.provider !== 'browser') void action(() => sync(active.id, location.accountId || '', 'push')); else setNotice({ text: 'Drawing saved in this browser.', error: false }); }}/>} 
+    {modal === 'fix' && active && <div className="modal-backdrop"><section className="modal storage-modal" role="dialog" aria-modal="true" aria-labelledby="fix-storage-title" onKeyDown={e => { if (e.key === 'Escape') setModal(null); }}><div className="modal-top"><span className="eyebrow">STORAGE NEEDS YOUR ATTENTION</span><button className="icon-button" aria-label="Close storage dialog" onClick={() => setModal(null)}><X size={19}/></button></div><h2 id="fix-storage-title" tabIndex={-1}>Fix storage</h2><p className="modal-intro">This drawing was linked to {active.location.label || (active.location.provider === 'github' ? 'GitHub' : 'Google Drive')} but that account isn't connected anymore.</p><div className="conflict-actions"><button onClick={() => { setWizardProvider(active.location.provider === 'gdrive' ? 'gdrive' : 'github'); setModal('wizard'); }}><strong>Reconnect account</strong><small>Connect an account and choose where to save.</small></button><button onClick={() => { setWizardProvider(undefined); setModal('wizard'); }}><strong>Choose another location</strong><small>Save this drawing somewhere else.</small></button><button onClick={() => void action(async () => { dataOrThrow(await api.setLocation(active.id, JSON.stringify({ provider: 'browser' }))); await refreshSessions(); setModal(null); }, true)}><strong>Keep it in this browser only</strong><small>Keep your drawing on this device.</small></button></div></section></div>}
     {historyOpen && active && <HistoryDrawer api={api} session={active} theme={effectiveTheme} onClose={() => setHistoryOpen(false)} onRestore={async revision => { if (!(await flush(true))) throw new Error('Could not save current changes.'); const session = dataOrThrow(await api.restoreRevision(active.id, revision)); if (session) { activate(session); await refreshSessions(); setHistoryOpen(false); setNotice({ text: 'Version restored. Sync to publish it.', error: false }); } }}/>}
     {update && <div className="update-toast" role="status">A new version of drawvault is ready <button onClick={() => update()}>Reload</button><button onClick={() => setUpdate(null)} aria-label="Dismiss update"><X size={16}/></button></div>}
     {conflict && <div className="modal-backdrop"><section className="modal storage-modal" role="dialog" aria-modal="true" aria-labelledby="conflict-title" onKeyDown={e => { if (e.key === 'Escape') setConflict(null); }}><div className="modal-top"><span className="eyebrow">SYNC NEEDS YOUR ATTENTION</span><button className="icon-button" onClick={() => setConflict(null)} aria-label="Close conflict dialog"><X size={19}/></button></div><h2 id="conflict-title">Two versions of this drawing</h2><p className="modal-intro">The remote drawing changed since your last sync. Nothing has been overwritten. Choose which version to keep.</p><div className="review-location"><strong>Remote version</strong><span>{conflict.info.remoteModifiedAt ? `Modified ${new Date(conflict.info.remoteModifiedAt).toLocaleString()}` : 'Modification time unavailable'}</span>{conflict.info.remoteWebUrl && <a href={conflict.info.remoteWebUrl} target="_blank" rel="noreferrer">View remote drawing ↗</a>}</div><div className="conflict-actions">{([['keepMine','Keep mine','Replace the remote version with this drawing.'],['takeTheirs','Use theirs','Replace this drawing with the remote version.'],['saveCopy','Keep both','Save a local copy of yours, then use theirs.']] as const).map(([choice,label,description]) => <button key={choice} disabled={busy} onClick={() => void action(async () => { const session = remoteResult(await api.resolveConflict(conflict.id, choice), active?.location.accountId || ''); setConflict(null); if (choice === 'saveCopy' && session) activate(session); else { const updated = dataOrThrow(await api.loadSession(conflict.id)); if (updated) activate(updated); } await refreshSessions(); setNotice({ text: 'Conflict resolved.', error: false }); }, true)}><strong>{label}</strong><small>{description}</small></button>)}</div></section></div>}

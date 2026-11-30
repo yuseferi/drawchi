@@ -10,6 +10,15 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Fixed
 
+- A drawing linked to a disconnected or removed account no longer offers Sync and fails
+  with "storage account is no longer connected". It shows **Reconnect** or **Fix storage…**
+  (reconnect, choose another location, or keep it in this browser). Auto-sync skips it.
+- Browser-only drawings show only **Save to…**: no Sync, Pull, or History.
+
+## v0.6.1
+
+### Fixed
+
 - Back online with auto-sync on, every modified remote drawing syncs, not just the open
   one.
 - History shows real times ("2 min ago · 14:32") and short commit IDs.

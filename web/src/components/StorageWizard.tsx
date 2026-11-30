@@ -7,9 +7,9 @@ function value<T>(r: Result<T>): T { if (!r.ok || r.data === null) throw Object.
 const slug = (title: string) => (title.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'drawing') + '.excalidraw';
 const tokenUrl = 'https://github.com/settings/personal-access-tokens/new?name=drawvault&description=Sync%20diagrams%20from%20drawvault&contents=write&expires_in=90';
 
-export default function StorageWizard({ api, accounts, title, defaultLocation, onClose, onComplete, onAccountsChanged, isDefault = false }: { api: DrawvaultAPI; accounts: Account[]; title: string; defaultLocation: Location | null; onClose: () => void; onComplete: (location: Partial<Location>) => Promise<void>; onAccountsChanged: () => Promise<void>; isDefault?: boolean }) {
-  const [provider, setProvider] = useState<'browser'|'github'|'gdrive'>('browser');
-  const [step, setStep] = useState('provider');
+export default function StorageWizard({ api, accounts, title, defaultLocation, onClose, onComplete, onAccountsChanged, isDefault = false, initialProvider }: { api: DrawvaultAPI; accounts: Account[]; title: string; defaultLocation: Location | null; onClose: () => void; onComplete: (location: Partial<Location>) => Promise<void>; onAccountsChanged: () => Promise<void>; isDefault?: boolean; initialProvider?: 'github' | 'gdrive' }) {
+  const [provider, setProvider] = useState<'browser'|'github'|'gdrive'>(initialProvider || 'browser');
+  const [step, setStep] = useState(initialProvider ? 'account' : 'provider');
   const [accountId, setAccountId] = useState('');
   const [token, setToken] = useState('');
   const [repos, setRepos] = useState<RepoOption[]>([]);

@@ -69,6 +69,24 @@ test('GitHub wizard saves a new drawing', async ({ page, cloud }) => {
   expect(cloud.puts).toBe(1); expect(cloud.files.size).toBe(1);
 });
 
+test('missing storage account can be moved to this browser', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  await page.evaluate(async () => {
+    const api = (window as any).drawvault;
+    const session = (await api.listSessions()).data[0];
+    const result = await api.setLocation(session.id, JSON.stringify({ provider: 'github', accountId: 'missing-account', owner: 'alice', repo: 'drawings', branch: 'main', path: 'diagrams/missing.excalidraw' }));
+    if (!result.ok) throw new Error(result.error);
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Fix storage…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Fix storage' });
+  await dialog.getByRole('button', { name: /Keep it in this browser only/ }).click();
+  await expect(page.locator('header').getByRole('button', { name: /This browser/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save to…' })).toBeVisible();
+  await expect(page.locator('.toast-error')).toHaveCount(0);
+  expect(cloud.puts).toBe(0);
+});
+
 test('conflict: keep both preserves local copy and loads remote', async ({ page, cloud }) => {
   await open(page); await create(page); await github(page);
   const path = [...cloud.files.keys()][0];

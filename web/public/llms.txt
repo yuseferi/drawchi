@@ -5,7 +5,7 @@
 ## For AI agents
 
 - [MCP server](https://github.com/yuseferi/drawchi/blob/main/docs/mcp.md): `drawchi mcp` exposes tools such as list_diagrams, read_diagram, search_diagrams, create_diagram (from a simple nodes/edges spec, auto-laid-out), update_diagram (add, remove, or relabel nodes and edges), diagram_history, and restore_diagram. It works against a local folder or a GitHub repository.
-- [CLI](https://github.com/yuseferi/drawchi/blob/main/docs/cli.md): `drawchi ls|pull|push|status|history|restore|check`. Exit code 3 means a conflict, and nothing was written. Add `--json` for machine-readable output.
+- [CLI](https://github.com/yuseferi/drawchi/blob/main/docs/cli.md): `drawchi ls|pull|push|status|history|restore|check`. Exit code 3 means a conflict, and nothing was written. Add `--json` to `ls`, `status`, `history`, or `check` for machine-readable output.
 - [Browser bridge API](https://github.com/yuseferi/drawchi/blob/main/docs/bridge-api.md): inside the web app, `window.drawchi.*` methods return `Promise<{ok, data, error, code}>`. Agents that drive a browser can call them directly, for example `await drawchi.searchSessions("auth")`.
 - File format: standard Excalidraw JSON (`.excalidraw`). drawchi adds a top-level `"drawchi": {"tags": [...]}` object that Excalidraw ignores. Encrypted files (`.excalidraw.enc`) are `{"type":"drawvault-encrypted",...}` envelopes and need the user's passphrase.
 

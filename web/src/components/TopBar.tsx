@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Cloud, Download, GitBranch, HardDrive, History, LockKeyhole, LockKeyholeOpen, Menu, Pencil, Plus, Settings2, X } from 'lucide-react';
+import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Check, Cloud, Copy, Download, GitBranch, HardDrive, History, LockKeyhole, LockKeyholeOpen, Menu, Pencil, Plus, Settings2, Share2, X } from 'lucide-react';
 import type { SessionMeta, VaultStatus } from '../types/drawchi';
 import type { StorageState } from '../storageState';
 
@@ -21,9 +21,26 @@ export default function TopBar({ active, storage, storageLoading, vault, onVault
   const [tagOpen, setTagOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [shareFallback, setShareFallback] = useState(false);
+  const shareControl = useRef<HTMLDivElement>(null);
+  const shareTrigger = useRef<HTMLButtonElement>(null);
+  const shareTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tagInput = useRef<HTMLInputElement>(null);
   const canceled = useRef(false);
   useEffect(() => { setEditing(false); setTagOpen(false); setTagDraft(''); setTagError(''); }, [active?.id]);
+  useEffect(() => { setShareOpen(false); setShareCopied(false); setShareFallback(false); if (shareTimer.current) clearTimeout(shareTimer.current); }, [active?.id, active?.location.webUrl]);
+  useEffect(() => { if (busy) setShareOpen(false); }, [busy]);
+  useEffect(() => () => { if (shareTimer.current) clearTimeout(shareTimer.current); }, []);
+  useEffect(() => {
+    if (!shareOpen) return;
+    const outside = (event: PointerEvent) => { if (!shareControl.current?.contains(event.target as Node)) setShareOpen(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setShareOpen(false); shareTrigger.current?.focus(); } };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape, true);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape, true); };
+  }, [shareOpen]);
   useEffect(() => { if (tagFocus) { setTagOpen(true); requestAnimationFrame(() => tagInput.current?.focus()); } }, [tagFocus, active?.id]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -41,6 +58,17 @@ export default function TopBar({ active, storage, storageLoading, vault, onVault
     finally { setTagBusy(false); }
   };
   const addTag = (value: string) => { const tag = value.trim().replace(/\s+/g, ' '); if (!tag) return; void saveTags([...(active?.tags || []), tag], true); };
+  const shareUrl = active && active.location.provider !== 'browser' ? active.location.webUrl : '';
+  const copyLink = async () => {
+    if (!shareUrl) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(shareUrl);
+      setShareFallback(false); setShareCopied(true);
+      if (shareTimer.current) clearTimeout(shareTimer.current);
+      shareTimer.current = setTimeout(() => setShareCopied(false), 2500);
+    } catch { setShareFallback(true); }
+  };
   return <header className="topbar">
     <div className="topbar-title"><button className="icon-button menu-button" onClick={onMenu} aria-label="Toggle sidebar"><Menu size={19} /></button><div className="title-stack"><span className="eyebrow">WORKSPACE / CANVAS</span><div className="title-row">{active ? editing ? <input className="title-input" autoFocus aria-label="Session title" value={draft} onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.target.select()} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } if (e.key === 'Escape') { canceled.current = true; e.currentTarget.blur(); } }} /> : <button className="title-edit" onClick={beginRename} aria-label={`Rename ${active.title}`} title="Rename session (F2)"><strong>{active.title}</strong><Pencil size={13}/></button> : <strong>Your workspace</strong>}{active && <StatusBadge status={active.syncStatus} />}</div></div>
       {active && <div className="location-control"><button className="location-chip" aria-expanded={locationOpen} onClick={() => setLocationOpen(!locationOpen)}>{active.location.encrypted ? <LockKeyhole size={14}/> : storage !== 'ok' && storage !== 'browser' && storage !== 'locked' && !storageLoading ? <AlertTriangle size={14}/> : active.location.provider === 'github' ? <GitBranch size={14}/> : active.location.provider === 'gdrive' ? <Cloud size={14}/> : <HardDrive size={14}/>}<span>{storage !== 'ok' && storage !== 'browser' && storage !== 'locked' && !storageLoading ? 'Not connected' : storage === 'browser' ? 'This browser' : active.location.label}</span>⌄</button>{locationOpen && <div className="location-menu" onKeyDown={e => { if (e.key === 'Escape') setLocationOpen(false); }}><button disabled={!online} title={!online ? "Connect to the internet to change location" : undefined} onClick={() => { setLocationOpen(false); onChangeLocation(); }}>Change location…</button>{active.location.webUrl && <a href={active.location.webUrl} target="_blank" rel="noreferrer">Open in {active.location.provider === 'github' ? 'GitHub' : 'Drive'} ↗</a>}{active.location.provider !== 'browser' && <button onClick={() => { setLocationOpen(false); onMoveBrowser(); }}>Move to this browser</button>}</div>}</div>}
@@ -51,6 +79,9 @@ export default function TopBar({ active, storage, storageLoading, vault, onVault
       <button className="top-action" onClick={onPull} disabled={!online || !active || (storage !== 'ok' && storage !== 'locked') || storageLoading || busy} title={!online ? 'Connect to the internet to pull' : storage === 'browser' ? 'This drawing is stored only in this browser' : storage === 'locked' ? 'Unlock to pull' : storage !== 'ok' ? 'Reconnect storage to pull' : 'Pull latest version'}><ArrowDownToLine size={16} /><span>Pull latest</span></button>
       <button className="top-action" onClick={onHistory} disabled={!online || !active || (storage !== 'ok' && storage !== 'locked') || storageLoading || busy} title={!online ? 'Connect to the internet to view history' : storage === 'browser' ? 'History is available for remote drawings' : storage === 'locked' ? 'Unlock to view history' : storage !== 'ok' ? 'Reconnect storage to view history' : 'Version history'}><History size={16}/><span>History</span></button>
       <div className="export-control"><button className="top-action" onClick={() => setExportOpen(!exportOpen)} disabled={!active || busy} title="Export" aria-expanded={exportOpen}><Download size={16} /><span>Export</span></button>{exportOpen && <div className="export-menu" onKeyDown={e => { if (e.key === 'Escape') setExportOpen(false); }}>{([['json','Download .excalidraw'],['png','Download PNG'],['svg','Download SVG'],['copy','Copy PNG to clipboard']] as const).map(([format,label]) => <button key={format} onClick={() => { setExportOpen(false); onExport(format); }}>{label}</button>)}<label><input type="checkbox" checked={exportDark} onChange={e => onExportDark(e.target.checked)}/> Export with dark background</label></div>}</div>
+      {active && <div className="share-control" ref={shareControl}><button ref={shareTrigger} className="top-action" onClick={() => { setShareOpen(open => !open); setShareFallback(false); }} disabled={busy} aria-label="Share" title="Share" aria-expanded={shareOpen} aria-controls="share-menu"><Share2 size={16}/><span>Share</span></button>{shareOpen && <div className="share-menu" id="share-menu" aria-label="Share drawing">
+        {shareUrl ? <><button className="share-primary" onClick={() => void copyLink()}>{shareCopied ? <Check size={15}/> : <Copy size={15}/>}<span>{shareCopied ? 'Link copied' : 'Copy link'}</span></button>{shareCopied && <span className="share-status" role="status">Link copied</span>}{shareFallback && <label className="share-fallback">Copy this link<input aria-label="Drawing link" readOnly value={shareUrl} onFocus={event => event.currentTarget.select()} onClick={event => event.currentTarget.select()} autoFocus/></label>}<button onClick={() => { setShareOpen(false); onExport('json'); }}><Download size={15}/> Export .excalidraw</button></> : <><p>{active.location.provider === 'browser' ? "This drawing isn't in GitHub or Drive yet." : 'A link is not available for this drawing yet.'}</p><button className="share-primary" onClick={() => { setShareOpen(false); onExport('json'); }}><Download size={15}/> Export file</button></>}
+      </div>}</div>}
       {vault.enabled && <button className="top-action vault-header" onClick={onVault} title={vault.unlocked ? "Lock drawchi" : "Unlock drawchi"} aria-label={vault.unlocked ? "Lock drawchi" : "Unlock drawchi"}>{vault.unlocked ? <LockKeyholeOpen size={16}/> : <LockKeyhole size={16}/>}<span>{vault.unlocked ? "Unlocked" : "Locked — Unlock"}</span></button>}
       <div className="action-divider" />
       <button className="icon-button settings-button" onClick={onSettings} title="Storage settings" aria-label="Storage settings"><Settings2 size={18} /></button>

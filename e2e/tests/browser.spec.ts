@@ -70,6 +70,43 @@ test('GitHub wizard saves a new drawing', async ({ page, cloud }) => {
   expect(cloud.puts).toBe(1); expect(cloud.files.size).toBe(1);
 });
 
+test('share: local export and copied GitHub link', async ({ page, context, cloud }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  await expect(page.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0);
+  await create(page);
+  const trigger = page.getByRole('button', { name: 'Share', exact: true });
+  await trigger.click();
+  const menu = page.locator('#share-menu');
+  await expect(menu.getByText("This drawing isn't in GitHub or Drive yet.")).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Export file' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Copy link' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await github(page);
+  await trigger.click();
+  await expect(menu.getByRole('button', { name: 'Export .excalidraw' })).toBeVisible();
+  await menu.getByRole('button', { name: 'Copy link' }).click();
+  await expect(menu.getByRole('button', { name: 'Link copied' })).toBeVisible();
+  const expected = await page.evaluate(async () => { const api = (window as any).drawchi; return (await api.listSessions()).data[0].location.webUrl; });
+  expect(expected).toMatch(/^https:\/\/github\.com\/alice\/drawings\/blob\/main\//);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: () => Promise.reject(new Error('clipboard unavailable')) }));
+  await trigger.click();
+  await menu.getByRole('button', { name: 'Copy link' }).click();
+  const fallback = menu.getByLabel('Drawing link');
+  await expect(fallback).toHaveValue(expected);
+  await expect(fallback).toBeFocused();
+  await page.mouse.click(5, 5);
+  await expect(menu).toHaveCount(0);
+  expect(cloud.files.size).toBe(1);
+});
+
 test('missing storage account can be moved to this browser', async ({ page, cloud }) => {
   await open(page); await create(page);
   await page.evaluate(async () => {

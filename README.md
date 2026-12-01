@@ -23,7 +23,7 @@ No account. No server. Your drawings go only where you send them.
 
 ---
 
-![The drawchi workspace: sessions with tags in the sidebar, the Excalidraw canvas, and sync status in the header](docs/assets/screenshot-workspace.png)
+![Connecting two shapes in drawchi: hover a shape border to add an arrow or a connected shape, and hand-drawn arrows snap to the middle of the edge](docs/assets/demo.gif)
 
 Excalidraw is the fastest way to think on a canvas. But the browser tab holds one scene at a
 time, and the diagrams you export end up in a Downloads folder, far from the code and documents
@@ -34,6 +34,8 @@ lives. Architecture diagrams can sit next to the code in your repo, and workshop
 the team's Drive folder. Quick ideas can stay right in your browser.
 
 ## What you get
+
+![The drawchi workspace: sessions with tags in the sidebar, the Excalidraw canvas, and sync status in the header](docs/assets/screenshot-workspace.png)
 
 ### Keep every drawing
 

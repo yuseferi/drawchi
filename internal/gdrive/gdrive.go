@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -12,6 +13,7 @@ import (
 	"net/textproto"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/yuseferi/drawchi/internal/provider"
 )
@@ -269,6 +271,33 @@ func resolveLocation(loc provider.Location, f driveFile) provider.Location {
 		loc.FolderID = f.Parents[0]
 	}
 	return loc
+}
+
+// CreateFolder creates a Drive folder named name inside parent ("" or "root" = My Drive) and
+// returns its id. Folders created by drawchi stay accessible under the drive.file scope.
+func (c *Client) CreateFolder(ctx context.Context, cred provider.Credentials, name, parent string) (id, created string, err error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > 255 {
+		return "", "", fmt.Errorf("folder name must be 1 to 255 characters: %w", provider.ErrInvalidInput)
+	}
+	if parent == "" {
+		parent = "root"
+	}
+	meta, err := json.Marshal(map[string]any{"name": name, "mimeType": "application/vnd.google-apps.folder", "parents": []string{parent}})
+	if err != nil {
+		return "", "", err
+	}
+	var f struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	if err = c.jsonRequest(ctx, cred.Token, http.MethodPost, c.apiBase+"/files", url.Values{"fields": {"id,name"}}, "application/json", bytes.NewReader(meta), &f); err != nil {
+		return "", "", err
+	}
+	if f.ID == "" {
+		return "", "", errors.New("Google Drive did not return the new folder")
+	}
+	return f.ID, f.Name, nil
 }
 
 func (c *Client) jsonRequest(ctx context.Context, token, method, endpoint string, query url.Values, contentType string, body io.Reader, out any) error {

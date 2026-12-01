@@ -139,7 +139,7 @@ test('Drive wizard saves to the picked folder', async ({ page, cloud }) => {
   await dialog.getByRole('button', { name: 'Continue with Google' }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: /Choose folder in Drive/ }).click();
-  await expect(dialog.getByText('Diagrams')).toBeVisible();
+  await expect(dialog.locator('.folder-preview')).toHaveText('Diagrams');
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: 'Save here' }).click();
@@ -358,4 +358,24 @@ test('a second tab is warned and sees new drawings from the first', async ({ pag
   await expect(second.getByRole('button', { name: /Untitled drawing/ }).first()).toBeVisible();
   await second.close();
   await expect(page.getByText(warning)).toHaveCount(0);
+});
+
+test('Drive wizard can create a new folder and saves into it', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  await page.getByRole('button', { name: 'Save to…' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /^Google Drive/ }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Continue with Google' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.getByRole('button', { name: 'Create folder' })).toBeDisabled();
+  await dialog.getByLabel(/New folder in/).fill('Team diagrams');
+  await dialog.getByRole('button', { name: 'Create folder' }).click();
+  await expect(dialog.locator('.folder-preview')).toHaveText('Team diagrams');
+  expect(cloud.folders).toEqual([expect.objectContaining({ name: 'Team diagrams', parents: ['root'] })]);
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Save here' }).click();
+  await expect(page.locator('header').getByText('Synced')).toBeVisible();
+  expect([...cloud.drive.values()][0].parents).toEqual([cloud.folders[0].id]);
 });

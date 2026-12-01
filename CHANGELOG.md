@@ -8,6 +8,14 @@ Conventional Commit messages. Each release's notes are on the
 
 ## Unreleased
 
+### Added
+
+- **Create a Google Drive folder from the Save to… wizard.** Type a name and click **Create
+  folder**, in My Drive or inside the folder you picked. Useful when your Drive has no folder
+  for drawings yet. You can also switch back to **My Drive** with one click.
+
+## v0.9.1
+
 ### Changed
 
 - **drawchi now lives at https://drawchi.app/.** The old https://yuseferi.github.io/drawchi/

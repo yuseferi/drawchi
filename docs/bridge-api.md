@@ -87,6 +87,7 @@ interface RemoteEntry  { name: string; location: Location; size: number; modifie
 | `setLocation(sessionId, locationJSON)` | `SessionMeta` | Takes a partial location, see below. Status becomes `local` and nothing is written yet |
 | `syncSession(sessionId, "push" \| "pull")` | `SyncResult` | Push writes only if the remote is still at `location.rev`. Otherwise it returns `conflict` and writes nothing. Pull replaces the local scene and its tags |
 | `resolveConflict(sessionId, choice)` | `Session` | `keepMine` overwrites the remote, `takeTheirs` pulls, and `saveCopy` keeps your version as a new browser session (which it returns) and then pulls |
+| `createDriveFolder(accountId, name, parentFolderId)` | `{ id, name }` | Creates a Drive folder in `parentFolderId` (`"root"` or `""` = My Drive). drawchi can always save into folders it created |
 | `listRemote(folderLocationJSON)` | `RemoteEntry[]` | `.excalidraw` files in a folder, each linked to a local session if one exists |
 | `importRemote(fileLocationJSON, replace?)` | `Session` | Creates a session from a file, or updates the session already linked to it. If that session is `modified` or `conflict`, nothing changes (`invalid_input`) unless `replace` is `true` |
 | `getSettings()` / `setSettings(json)` | `Settings` | `setSettings` is a **partial** update: only the keys you send change, and `"defaultLocation": null` clears it. Unknown keys are rejected |

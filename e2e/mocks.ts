@@ -10,6 +10,7 @@ export class MockCloud {
   files = new Map<string, Revision>();
   commits: Revision[] = [];
   drive = new Map<string, DriveFile>();
+  folders: { id: string; name: string; parents: string[] }[] = [];
   puts = 0;
   rejected = 0;
   private serial = 0;
@@ -81,6 +82,12 @@ export class MockCloud {
         if (p === '/drive/v3/files' && method === 'GET') {
           const q = url.searchParams.get('q') || ''; const name = q.match(/name = '([^']+)'/)?.[1]; const parent = q.match(/'([^']+)' in parents/)?.[1];
           return this.reply(route, { files: [...this.drive.values()].filter(f => (!name || f.name === name) && (!parent || f.parents.includes(parent)) && (!q.includes("name contains '.excalidraw'") || f.name.includes('.excalidraw'))).map(f => this.meta(f)) });
+        }
+        if (p === '/drive/v3/files' && method === 'POST') {
+          const body = JSON.parse(req.postData() || '{}');
+          if (body.mimeType !== 'application/vnd.google-apps.folder') return this.reply(route, { error: { message: 'Only folders can be created here' } }, 400);
+          const folder = { id: `folder-new${++this.serial}`, name: body.name, parents: body.parents || ['root'] }; this.folders.push(folder);
+          return this.reply(route, { id: folder.id, name: folder.name });
         }
         if (p === '/upload/drive/v3/files' && method === 'POST') {
           const boundary = req.headers()['content-type'].match(/boundary=(.+)/)?.[1]; const parts = (req.postData() || '').split(`--${boundary}`); const metadata = JSON.parse(parts[1].split('\r\n\r\n')[1]); const content = parts[2].split('\r\n\r\n').slice(1).join('\r\n\r\n').replace(/\r\n$/, '');

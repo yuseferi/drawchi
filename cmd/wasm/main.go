@@ -389,6 +389,21 @@ func main() {
 		}
 		return w.PatchSettings(s)
 	})
+	add("createDriveFolder", func(ctx context.Context, v []js.Value) (any, error) {
+		accountID, e := arg(v, 0)
+		if e != nil {
+			return nil, e
+		}
+		name, e := arg(v, 1)
+		if e != nil {
+			return nil, e
+		}
+		parent := ""
+		if len(v) > 2 && v[2].Type() == js.TypeString {
+			parent = v[2].String()
+		}
+		return w.CreateDriveFolder(ctx, accountID, name, parent)
+	})
 	js.Global().Set("drawchi", api)
 	// Deprecated bridge alias retained for one release.
 	js.Global().Set("drawvault", api)

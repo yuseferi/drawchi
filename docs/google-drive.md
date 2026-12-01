@@ -10,7 +10,9 @@ page.
 2. Click **Continue with Google**, pick your account, and allow access. drawchi asks for
    a single permission, **"See, edit, create, and delete only the specific Google Drive files
    you use with this app"** (`drive.file`).
-3. Pick a folder in Google's own folder picker.
+3. Pick a folder with Google's folder picker, keep **My Drive**, or type a name under
+   **New folder** and click **Create folder**. drawchi creates the folder in your Drive and
+   selects it.
 4. Accept or edit the file name, then click **Save here**.
 
 The header chip then shows `Drive › <folder> › <name>`, and **Sync** saves new versions.

@@ -260,6 +260,10 @@ export interface DrawchiAPI {
   // folderLocationJSON: github {provider, accountId, owner, repo, branch, path:"folder"} or gdrive {provider, accountId, folderId}.
   // gdrive without folderId lists every .excalidraw file the app can see (drive.file scope: files it created or that were picked).
   listRemote(folderLocationJSON: string): Promise<Result<RemoteEntry[]>>;
+  // Creates a folder in the user's Google Drive (inside parentFolderId, or "root" / "" for My Drive)
+  // and returns it. With the drive.file scope drawchi can always save into folders it created.
+  // name: 1-255 characters, trimmed; otherwise invalid_input.
+  createDriveFolder(accountId: string, name: string, parentFolderId: string): Promise<Result<{ id: string; name: string }>>;
   // Creates a session from a remote file, or updates and returns the session already linked to it.
   // If the file is linked to a session that is "modified" or "conflict", nothing changes and the
   // result is invalid_input, unless replace is true. Also fails (invalid_input) if the linked

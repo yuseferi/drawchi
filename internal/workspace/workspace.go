@@ -639,3 +639,33 @@ func (w *Workspace) ImportRemote(ctx context.Context, l provider.Location, repla
 	}
 	return w.Sessions.ReplaceRemoteIf(id, &session.Expect{Location: current.Location, Scene: current.SceneJSON}, label(f.Location), string(f.Data), tags)
 }
+
+// DriveFolderCreator is implemented by the Google Drive provider.
+type DriveFolderCreator interface {
+	CreateFolder(ctx context.Context, cred provider.Credentials, name, parent string) (id, created string, err error)
+}
+
+// DriveFolder is a Google Drive folder created by drawchi.
+type DriveFolder struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// CreateDriveFolder creates a folder in the account's Google Drive for drawings to be saved into.
+func (w *Workspace) CreateDriveFolder(ctx context.Context, accountID, name, parent string) (DriveFolder, error) {
+	l := provider.Location{Provider: "gdrive", AccountID: accountID}
+	p, c, err := w.backend(ctx, &l)
+	if err != nil {
+		return DriveFolder{}, err
+	}
+	creator, ok := p.(DriveFolderCreator)
+	if !ok {
+		return DriveFolder{}, invalid("this storage can't create folders")
+	}
+	id, created, err := creator.CreateFolder(ctx, c, name, parent)
+	w.observe(l, c, err)
+	if err != nil {
+		return DriveFolder{}, err
+	}
+	return DriveFolder{ID: id, Name: created}, nil
+}

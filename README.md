@@ -240,6 +240,11 @@ Have an idea? [Open a discussion](https://github.com/yuseferi/drawchi/discussion
 
 Bug reports, ideas, and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Support drawchi
+
+drawchi stays free, with no ads and no account required. If it earns a place in your workflow,
+you can [sponsor drawchi on GitHub](https://github.com/sponsors/yuseferi).
+
 ## License
 
 [MIT](LICENSE) © [Yusef Mohamadi](https://github.com/yuseferi). drawchi builds on

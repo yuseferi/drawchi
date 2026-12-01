@@ -10,6 +10,9 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Added
 
+- **Quickly connect shapes.** Hover over a shape's border or select it to add an arrow or a connected rectangle, with keyboard access and shortcuts.
+- **Neater arrow connections.** Newly drawn arrows snap to the middle of a shape's edge when drawn nearby.
+- **Support drawchi.** Find the GitHub Sponsors link in the sidebar and README.
 - **Create a Google Drive folder from the Save to… wizard.** Type a name and click **Create
   folder**, in My Drive or inside the folder you picked. Useful when your Drive has no folder
   for drawings yet. You can also switch back to **My Drive** with one click.

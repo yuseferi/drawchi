@@ -10,6 +10,7 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Added
 
+- **Share drawings.** Copy a link or export a file from the new Share menu, and see a drawchi preview when sharing the app.
 - **Quickly connect shapes.** Hover over a shape's border or select it to add an arrow or a connected rectangle, with keyboard access and shortcuts.
 - **Neater arrow connections.** Newly drawn arrows snap to the middle of a shape's edge when drawn nearby.
 - **Support drawchi.** Find the GitHub Sponsors link in the sidebar and README.

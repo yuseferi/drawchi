@@ -143,7 +143,7 @@ jobs:
           echo "$RUNNER_TEMP/binaryen/node_modules/.bin" >> "$GITHUB_PATH"
       - run: make build
         env:
-          BASE_PATH: /drawchi/
+          BASE_PATH: /
           VERSION: ${{ needs.release.outputs.version }}
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:

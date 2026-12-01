@@ -13,7 +13,7 @@ No account. No server. Your drawings go only where you send them.
 [![License: MIT](https://img.shields.io/badge/license-MIT-6965db)](LICENSE)
 [![Works offline](https://img.shields.io/badge/works-offline-6965db)](#works-wherever-you-are)
 
-<a href="https://yuseferi.github.io/drawchi/"><b>Open drawchi →</b></a>
+<a href="https://drawchi.app/"><b>Open drawchi →</b></a>
 &nbsp;·&nbsp; [Features](#what-you-get) &nbsp;·&nbsp; [How it compares](#how-it-compares) &nbsp;·&nbsp; [FAQ](#faq) &nbsp;·&nbsp; [Docs](#documentation)
 
 </div>
@@ -125,11 +125,11 @@ drawchi uses the same open-source Excalidraw editor, and the files are standard
   that you choose.
 - **Your files stay yours.** Everything is a normal file in your browser, repo, or Drive.
 
-Details: [Privacy](docs/privacy.md) · [Privacy policy](https://yuseferi.github.io/drawchi/privacy.html)
+Details: [Privacy](docs/privacy.md) · [Privacy policy](https://drawchi.app/privacy.html)
 
 ## Get started
 
-1. Open **<https://yuseferi.github.io/drawchi/>** and start drawing. Nothing to install or
+1. Open **<https://drawchi.app/>** and start drawing. Nothing to install or
    sign up for.
 2. When a drawing should live somewhere else, click **Save to…** and pick GitHub or Google
    Drive.

@@ -5,7 +5,7 @@ drawchi runs entirely in the browser. It stores a GitHub personal access token i
 
 ## Supported versions
 
-Only the latest release, and the copy deployed at <https://yuseferi.github.io/drawchi/>,
+Only the latest release, and the copy deployed at <https://drawchi.app/>,
 receive fixes.
 
 ## Report a vulnerability

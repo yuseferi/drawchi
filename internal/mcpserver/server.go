@@ -282,7 +282,7 @@ func missing(err error) bool {
 }
 func (s *service) result(p string, f File) (writeOutput, error) {
 	sum, err := s.d.Summarize(f.Data)
-	const appURL = "https://yuseferi.github.io/drawchi/"
+	const appURL = "https://drawchi.app/"
 	out := writeOutput{Path: p, Summary: sum, WebURL: f.URL, AppURL: appURL}
 	switch b := s.b.(type) {
 	case *GitHubBackend:

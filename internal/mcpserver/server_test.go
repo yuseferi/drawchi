@@ -201,7 +201,7 @@ func TestDefaultEngineIntegration(t *testing.T) {
 	}
 	defer cs.Close()
 	created := call(t, cs, "create_diagram", map[string]any{"path": "real.excalidraw", "spec": map[string]any{"title": "Architecture", "nodes": []any{map[string]any{"id": "api", "label": "API"}}}}, false)
-	for _, want := range []string{filepath.Join(b.root.Name(), "real.excalidraw"), "1 node, 0 arrows", "☰ → Open", "https://yuseferi.github.io/drawchi/", "graph LR", "API"} {
+	for _, want := range []string{filepath.Join(b.root.Name(), "real.excalidraw"), "1 node, 0 arrows", "☰ → Open", "https://drawchi.app/", "graph LR", "API"} {
 		if !strings.Contains(contentText(t, created), want) {
 			t.Errorf("create text missing %q: %s", want, contentText(t, created))
 		}

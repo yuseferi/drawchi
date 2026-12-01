@@ -10,6 +10,15 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Changed
 
+- **drawchi now lives at https://drawchi.app/.** The old https://yuseferi.github.io/drawchi/
+  address redirects there. The app is built for the root path. Browser storage belongs to the
+  new address, so drawings kept only in the browser at the old address don't carry over; use
+  **Back up everything** there first and restore the backup on drawchi.app.
+
+## v0.9.0
+
+### Changed
+
 - **drawvault is now drawchi.** The app moved to https://yuseferi.github.io/drawchi/;
   the old https://yuseferi.github.io/drawvault/ URL no longer serves the app. Browser data
   remains available on the same origin. `window.drawvault` remains as a deprecated alias

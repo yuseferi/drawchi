@@ -11,11 +11,11 @@
 
 ## For users
 
-- [App](https://yuseferi.github.io/drawchi/)
-- [About](https://yuseferi.github.io/drawchi/about.html)
+- [App](https://drawchi.app/)
+- [About](https://drawchi.app/about.html)
 - [GitHub sync](https://github.com/yuseferi/drawchi/blob/main/docs/github-sync.md)
 - [Google Drive](https://github.com/yuseferi/drawchi/blob/main/docs/google-drive.md)
-- [Privacy policy](https://yuseferi.github.io/drawchi/privacy.html)
+- [Privacy policy](https://drawchi.app/privacy.html)
 
 ## Source
 

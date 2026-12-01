@@ -4,7 +4,7 @@ project_name: drawchi
 
 before:
   hooks:
-    - sh -c 'BASE_PATH=/drawchi/ VERSION={{ .Tag }} make build'
+    - sh -c 'BASE_PATH=/ VERSION={{ .Tag }} make build'
     - sh -c 'tar -czf web/drawchi-web_{{ .Version }}.tar.gz -C web/dist .'
 
 builds:

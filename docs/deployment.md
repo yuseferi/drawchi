@@ -4,7 +4,12 @@ drawchi builds to a folder of static files (`web/dist`). Any static host can ser
 
 ## GitHub Pages (this repository)
 
-The release workflow deploys every release to <https://yuseferi.github.io/drawchi/>.
+The release workflow deploys every release to <https://drawchi.app/>, a custom domain
+on GitHub Pages, so the app is built for the root path (`BASE_PATH=/`). The domain is set in
+**Settings → Pages → Custom domain**, with **Enforce HTTPS** on. Its DNS points at GitHub
+Pages (four `A` and four `AAAA` records on the apex, plus a `www` CNAME), and the domain is
+verified for the account under **github.com/settings/pages**. The old
+`yuseferi.github.io/drawchi/` address redirects there.
 To redeploy an existing release by hand, run **Actions → Deploy Pages → Run workflow** with its tag, for example `v0.2.0`.
 
 One-time repository settings:
@@ -20,9 +25,9 @@ Run **Deploy Pages** with the release tag instead.
 ## GitHub Pages on your fork
 
 1. Fork the repo and set **Pages → Source: GitHub Actions** as above.
-2. If the fork is not named `drawchi`, update `BASE_PATH` in `.github/workflows/release.yml`,
-   `.github/workflows/pages.yml`, and `.goreleaser.yaml` to `/<your-repo-name>/`. For a user or org site (`<you>.github.io`),
-   use `/`.
+2. Set `BASE_PATH` in `.github/workflows/release.yml`, `.github/workflows/pages.yml`, and
+   `.goreleaser.yaml` to match where the fork is served: `/<your-repo-name>/` for a project
+   page at `<you>.github.io/<repo>/`, or `/` for a custom domain or a user/org site.
 3. Optional: set the Google Drive variables (see [google-drive.md](google-drive.md#for-maintainers-and-forks)).
    Without them, Drive shows as *Not configured*.
 4. Merge a `feat:` or `fix:` commit to `main`, or run **Actions → Release → Run workflow** with a version such as `v0.1.0`.
@@ -46,8 +51,9 @@ Upload the contents of `web/dist`. Requirements:
   contexts.
 
 You can also download `drawchi-web_<version>.tar.gz` from a
-[release](https://github.com/yuseferi/drawchi/releases). It is built for `/drawchi/`; if you
-serve from somewhere else, rebuild with your own `BASE_PATH`.
+[release](https://github.com/yuseferi/drawchi/releases). It is built for the root path (`/`).
+To serve it from a sub-path such as `/drawchi/` (as in the examples below), rebuild with
+`BASE_PATH=/drawchi/ make build`.
 
 ### Examples
 

@@ -12,6 +12,9 @@ No account. No server. Your drawings go only where you send them.
 [![Release](https://img.shields.io/github/v/release/yuseferi/drawchi?color=6965db)](https://github.com/yuseferi/drawchi/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6965db)](LICENSE)
 [![Works offline](https://img.shields.io/badge/works-offline-6965db)](#works-wherever-you-are)
+[![GitHub stars](https://img.shields.io/github/stars/yuseferi/drawchi?style=social)](https://github.com/yuseferi/drawchi/stargazers)
+
+**⭐ If drawchi gives your diagrams a better home, [star it on GitHub](https://github.com/yuseferi/drawchi) to help others find it.**
 
 <a href="https://drawchi.app/"><b>Open drawchi →</b></a>
 &nbsp;·&nbsp; [Features](#what-you-get) &nbsp;·&nbsp; [How it compares](#how-it-compares) &nbsp;·&nbsp; [FAQ](#faq) &nbsp;·&nbsp; [Docs](#documentation)
@@ -242,5 +245,3 @@ Bug reports, ideas, and pull requests are welcome. Start with [CONTRIBUTING.md](
 [MIT](LICENSE) © [Yusef Mohamadi](https://github.com/yuseferi). drawchi builds on
 [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT) and is not affiliated with or
 endorsed by the Excalidraw project, GitHub, or Google.
-
-<p align="center"><sub>If drawchi gives your diagrams a better home, a ⭐ helps others find it.</sub></p>

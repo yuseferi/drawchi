@@ -6,7 +6,7 @@ easiest to accept.
 
 ## Development setup
 
-Requires Go 1.27+ (CI uses the version in `go.mod`) and Node.js 20+ (CI uses 22).
+Requires Go 1.27+ (CI uses the version in `go.mod`) and Node.js 20.19+ or 22.12+ (CI uses 26).
 
 ```sh
 git clone https://github.com/yuseferi/drawchi.git

@@ -197,7 +197,7 @@ Read more: [Architecture](docs/architecture.md) · [Bridge API](docs/bridge-api.
 
 ### Run it locally
 
-Requires Go 1.27+ and Node.js 20+.
+Requires Go 1.27+ and Node.js 20.19+ (or 22.12+).
 
 ```sh
 git clone https://github.com/yuseferi/drawchi.git && cd drawchi

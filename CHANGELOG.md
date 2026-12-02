@@ -8,6 +8,10 @@ Conventional Commit messages. Each release's notes are on the
 
 ## Unreleased
 
+### Fixed
+
+- **Mobile workspace controls.** Keep Save and Sync visible on narrow screens, with secondary actions in one menu.
+
 ### Added
 
 - **GitHub walkthrough.** Follow an illustrated guide to save an editable drawing alongside your code.

@@ -183,3 +183,47 @@ button:focus-visible,input:focus-visible,[role=button]:focus-visible{outline:2px
 [data-theme="dark"] .welcome{background-color:#1d1b2d;background-image:radial-gradient(#403b59 1px,transparent 1px)}[data-theme="dark"] .welcome-kicker{color:#c1bdff}[data-theme="dark"] .welcome-kicker span{box-shadow:0 0 0 4px #393653}[data-theme="dark"] .welcome h1 em{color:#aaa5ff}[data-theme="dark"] .welcome-preview{background:#302d48;border-color:#514d69;color:#f1efff}[data-theme="dark"] .welcome-preview-top,[data-theme="dark"] .welcome-preview-caption{border-color:#514d69}[data-theme="dark"] .welcome-preview-top small,[data-theme="dark"] .welcome-preview-caption{color:#c4c0d8}[data-theme="dark"] .welcome-preview-body{background-image:radial-gradient(#514d69 1px,transparent 1px)}[data-theme="dark"] .welcome-node{background:#464163;border-color:#8c87d8}[data-theme="dark"] .welcome-node-two{background:#51452f;border-color:#b79b5e}[data-theme="dark"] .welcome-node-three{background:#314c40;border-color:#6b9d80}
 @media(max-width:850px){.welcome{padding:30px}.welcome-inner{gap:28px;grid-template-columns:minmax(220px,1fr) minmax(200px,260px)}.welcome-preview-body{padding:20px}}
 @media(max-width:600px){.welcome{display:block;padding:34px 24px}.welcome-inner{display:block}.welcome h1{font-size:38px;margin:17px 0 14px}.welcome-copy>p{font-size:14px}.welcome-actions{margin:22px 0 16px}.welcome-preview{max-width:250px;margin:32px auto 12px;transform:rotate(1deg)}.welcome-preview-body{padding:14px 22px}.welcome-node{padding:8px 12px}.welcome-connector{height:22px;line-height:22px}}
+
+/* The compact editor keeps the primary save action beside the title and
+   groups less frequent actions in a labelled menu instead of squeezing them. */
+.title-head,.topbar-meta{display:flex;align-items:center;min-width:0;gap:13px}
+.mobile-save,.more-control{display:none}
+@media(max-width:1050px){
+  .topbar{height:auto;min-height:104px;padding:8px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:4px 8px}
+  .topbar-title{display:contents}
+  .title-head{grid-column:1 / -1;gap:8px;min-width:0}
+  .title-head .menu-button{width:40px;height:40px;flex:none}
+  .title-stack{flex:1;max-width:none;min-width:0}
+  .title-row{margin-top:2px}
+  .title-edit,.title-edit strong{max-width:100%}
+  .title-edit svg{opacity:1}
+  .mobile-save{display:flex;flex:none;min-height:40px}
+  .topbar-meta{gap:6px;min-width:0}
+  .location-control{flex:0 1 auto;min-width:0}
+  .location-chip{max-width:160px;min-height:38px}
+  .location-chip span{max-width:none}
+  .tag-control{min-width:0;flex:0 1 auto}
+  .tag-trigger{min-height:38px;max-width:120px;width:100%;min-width:0}
+  .tag-trigger-label{max-width:none}
+  .top-actions{gap:2px}
+  .sync-indicator{display:none}
+  .top-actions .top-action{width:40px;height:40px;padding:0;display:grid;place-items:center}
+  .top-actions .top-action span{display:none}
+  .top-actions .desktop-secondary,.top-actions .vault-header,.top-actions .action-divider,.top-actions .settings-button,.top-actions>.button-dark{display:none}
+  .more-control{display:block;position:relative}
+  .more-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:21;width:200px;padding:6px;border:1px solid var(--surface-border);border-radius:10px;background:var(--surface);color:var(--text);box-shadow:0 12px 35px #29264226}
+  .more-menu button{display:flex;align-items:center;gap:10px;width:100%;border:0;border-radius:6px;padding:11px;background:transparent;color:inherit;text-align:left;font-size:12px}
+  .more-menu button:hover{background:var(--surface-soft)}
+  .export-menu{right:-84px;width:min(230px,calc(100vw - 24px))}
+  .share-menu{right:-42px;width:min(250px,calc(100vw - 24px))}
+  .tag-editor{position:fixed;top:110px;left:12px;right:auto;width:min(280px,calc(100vw - 24px))}
+}
+@media(max-width:600px){
+  .topbar{min-height:104px}
+  .topbar-meta .location-chip{max-width:110px}
+  .topbar-meta .tag-trigger{max-width:85px}
+}
+@media(max-width:380px){
+  .topbar-meta .location-chip{max-width:90px}
+  .topbar-meta .tag-trigger{max-width:70px}
+}

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Save an editable Excalidraw diagram to a GitHub repository with drawchi, then sync your changes as commits.">
+  <title>Save an Excalidraw diagram to GitHub · drawchi</title>
+  <link rel="canonical" href="https://drawchi.app/save-excalidraw-to-github.html">
+  <meta name="robots" content="index,follow">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="drawchi">
+  <meta property="og:title" content="Save an Excalidraw diagram to GitHub · drawchi">
+  <meta property="og:description" content="A short walkthrough for saving an editable diagram to your GitHub repository with drawchi.">
+  <meta property="og:url" content="https://drawchi.app/save-excalidraw-to-github.html">
+  <meta property="og:image" content="https://drawchi.app/og.png">
+  <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="drawchi, a local-first Excalidraw workspace">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Save an Excalidraw diagram to GitHub · drawchi">
+  <meta name="twitter:description" content="A short walkthrough for saving an editable diagram to your GitHub repository with drawchi.">
+  <meta name="twitter:image" content="https://drawchi.app/og.png">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./pages.css">
+  <link rel="privacy-policy" href="https://drawchi.app/privacy.html">
+</head>
+<body>
+  <header class="site-header"><div class="wrap header-inner">
+    <a class="brand" href="./about.html"><img src="./favicon.svg" alt="">drawchi<span>.</span></a>
+    <nav class="header-nav" aria-label="Main navigation"><a href="./about.html">About</a><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a><a class="open-link" href="./">Open drawchi ↗</a></nav>
+  </div></header>
+  <main class="wrap guide">
+    <section class="hero guide-hero">
+      <div class="eyebrow">A short walkthrough · GitHub</div>
+      <h1>Save an Excalidraw diagram <span>to GitHub.</span></h1>
+      <p class="lead">Keep a diagram alongside your design docs and code. drawchi saves an editable <code>.excalidraw</code> file in your repository, with each save recorded as a commit.</p>
+      <div class="hero-actions"><a class="primary" href="./">Open drawchi ↗</a><a href="https://github.com/yuseferi/drawchi/blob/main/docs/github-sync.md">Read the GitHub sync guide ↗</a></div>
+      <p class="guide-note">No token needed to start drawing. You’ll connect GitHub only when you’re ready to save there.</p>
+    </section>
+
+    <div class="guide-steps">
+      <section class="guide-step" aria-labelledby="step-1">
+        <div class="step-copy"><div class="eyebrow">01 / Start locally</div><h2 id="step-1">Open or create a drawing.</h2>
+          <p><a href="./">Open drawchi</a> and choose <strong>Start drawing</strong> for a blank canvas, or <strong>Try a sample</strong> for an editable diagram. Double-click a box in the sample to make it yours.</p>
+          <p>Your session starts in this browser; you don’t need a GitHub account or token to try it.</p>
+        </div>
+        <figure class="screenshot"><img src="./github-guide-sample.webp" alt="An editable sample diagram in drawchi, with Save to in the workspace header" width="1280" height="800"><figcaption>The sample is yours to edit. Save to… is in the workspace header.</figcaption></figure>
+      </section>
+
+      <section class="guide-step" aria-labelledby="step-2">
+        <div class="step-copy"><div class="eyebrow">02 / Connect GitHub</div><h2 id="step-2">Choose where it will live.</h2>
+          <p>In the workspace, select <strong>Save to…</strong>, choose <strong>GitHub</strong>, and select <strong>Next</strong>. If you haven’t connected an account, the wizard helps you create and paste a fine-grained personal access token.</p>
+          <div class="notice"><strong>Give the token only what it needs.</strong> Under Repository access, select the repository you want to use. Under Repository permissions, set <strong>Contents: Read and write</strong>. The wizard links to a pre-filled token page; you still need to select your repository. See the <a href="https://github.com/yuseferi/drawchi/blob/main/docs/github-sync.md#connect-github-once">GitHub connection guide</a> for details.</div>
+        </div>
+      </section>
+
+      <section class="guide-step" aria-labelledby="step-3">
+        <div class="step-copy"><div class="eyebrow">03 / Save the file</div><h2 id="step-3">Pick a place, then save.</h2>
+          <p>Choose a <strong>Repository</strong>, <strong>Branch</strong>, and <strong>Folder</strong>, then accept or edit the file name. The branch step is skipped if there’s only one branch. Review the location and select <strong>Save here</strong>.</p>
+          <p>drawchi checks access before saving. The example below uses a mock repository; choose your own repository and path.</p>
+        </div>
+        <figure class="screenshot"><img src="./github-guide-review.webp" alt="The GitHub save review showing the example repository alice/drawings, branch main, folder diagrams, file a-little-idea.excalidraw, and Save here button" width="1280" height="800" loading="lazy"><figcaption>Review the repository, branch, folder, and file before saving.</figcaption></figure>
+      </section>
+
+      <section class="guide-step guide-last" aria-labelledby="step-4">
+        <div class="step-copy"><div class="eyebrow">04 / Keep it in the loop</div><h2 id="step-4">From sketch to design doc.</h2>
+          <p>On GitHub, browse to the chosen repository, branch, and folder to check the <code>.excalidraw</code> file. You can also open the location menu in drawchi and choose <strong>Open in GitHub</strong>.</p>
+          <p>For later edits, use <strong>Sync</strong> to commit the current drawing to the same path. Keep the file with your design docs and use GitHub’s normal history and pull-request workflow to review changes. If the remote file changed, drawchi asks you how to resolve the conflict rather than silently overwriting it.</p>
+          <p class="notice">This is not real-time collaboration: changes are shared when you sync, not as you draw.</p>
+          <div class="hero-actions"><a class="primary" href="./">Start drawing ↗</a><a href="https://github.com/yuseferi/drawchi#readme">Explore the README and source ↗</a></div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer class="site-footer"><div class="wrap footer-inner"><span>Made by Yusef Mohamadi · <a href="mailto:yuseferi@gmail.com">yuseferi@gmail.com</a></span><nav class="footer-links" aria-label="Footer navigation"><a href="./about.html">About</a><a href="./privacy.html">Privacy Policy</a><a href="./terms.html">Terms</a><a href="./">Open drawchi</a></nav></div></footer>
+</body>
+</html>

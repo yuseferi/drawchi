@@ -2,5 +2,5 @@
   "private": true,
   "type": "module",
   "scripts": { "render": "node render.mjs", "screenshot": "node screenshot.mjs" },
-  "dependencies": { "playwright-core": "^1.57.0", "sharp": "^0.34.5" }
+  "dependencies": { "playwright-core": "^1.65.2", "sharp": "^0.35.0" }
 }

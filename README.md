@@ -140,7 +140,7 @@ Details: [Privacy](docs/privacy.md) · [Privacy policy](https://drawchi.app/priv
    Drive.
 3. Optional: install it as an app from your browser's address bar.
 
-Guides: [GitHub sync](docs/github-sync.md) · [Google Drive](docs/google-drive.md)
+Guides: [Save an Excalidraw diagram to GitHub](https://drawchi.app/save-excalidraw-to-github.html) · [GitHub sync](docs/github-sync.md) · [Google Drive](docs/google-drive.md)
 
 ## FAQ
 

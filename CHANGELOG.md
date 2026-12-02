@@ -10,6 +10,7 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Added
 
+- **GitHub walkthrough.** Follow an illustrated guide to save an editable drawing alongside your code.
 - **Try a sample drawing.** Start with a blank canvas or open an editable sample that saves in your browser.
 - **Share drawings.** Copy a link or export a file from the new Share menu, and see a drawchi preview when sharing the app.
 - **Quickly connect shapes.** Hover over a shape's border or select it to add an arrow or a connected rectangle, with keyboard access and shortcuts.

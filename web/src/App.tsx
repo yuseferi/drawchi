@@ -493,7 +493,7 @@ export default function App() {
     return () => clearTimeout(timeout);
   }, [api, active?.id, active?.syncStatus, active?.location.accountId, active?.location.provider, active?.location.encrypted, settings.autoSync, settings.autoSyncDelaySec, online, busy, syncing, editSerial, accounts, accountsAvailable, vault]);
 
-  if (wasmError) return <div className="state-screen"><div className="state-mark"><BrandGlyph size={46}/></div><div className="state-card"><AlertCircle size={26}/><h1>Couldn't start your workspace</h1><p>{wasmError}</p><p>Build the Go engine first, then reload this page.</p><code>make wasm</code><button className="button button-dark" onClick={() => window.location.reload()}>Try again</button></div></div>;
+  if (wasmError) return <div className="state-screen"><div className="state-mark"><BrandGlyph size={46}/></div><div className="state-card"><AlertCircle size={26}/><h1>Couldn't start your workspace</h1><p>{wasmError}</p><p>Build the Go engine first, then try again.</p><code>make wasm</code><button className="button button-dark" onClick={() => wasm.retry()}>Try again</button></div></div>;
   if (!api) return <div className="state-screen"><div className="state-mark"><BrandGlyph size={46}/></div><LoaderCircle className="spin loading-spinner" size={27}/><p>Loading the drawchi engine… {typeof progress === 'number' ? `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%` : ''}</p>{typeof progress === 'number' && <progress className="engine-progress" max={1} value={Math.max(0, Math.min(1, progress))} aria-label="Loading the drawchi engine"/>}</div>;
   let initialData: Parameters<typeof Excalidraw>[0]['initialData'] = undefined;
   if (active) { try { initialData = JSON.parse(active.sceneJSON); } catch { initialData = undefined; } }

@@ -20,10 +20,13 @@ Conventional Commit messages. Each release's notes are on the
 - **Deleting a session is index-first**, so a storage failure can't leave a half-deleted drawing.
 - **Account merges converge after a storage failure** instead of leaving ambiguous references.
 - **CLI pull reads every file before writing**, so a failed read can't leave a half-updated folder.
+- **The engine error screen retries in place** instead of reloading the page.
+- **Bounded lists say so.** Repository, branch, and Drive library lists note when they hit their display cap.
 
 ### Changed
 
 - **Go 1.27.4** builds the engine and CLI.
+- **Excalidraw and lucide-react are pinned to exact versions** for reproducible builds.
 
 ### Added
 

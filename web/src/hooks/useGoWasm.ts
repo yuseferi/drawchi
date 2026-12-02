@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { DrawchiAPI } from '../types/drawchi';
 
 declare const __DRAWCHI_WASM_SIZE__: number;
@@ -49,7 +49,7 @@ function loadWasm(): Promise<DrawchiAPI> {
         const script = document.createElement('script');
         script.src = `${import.meta.env.BASE_URL}wasm_exec.js`;
         script.onload = () => resolve();
-        script.onerror = () => reject(new Error('Could not load wasm_exec.js.'));
+        script.onerror = () => { script.remove(); reject(new Error('Could not load wasm_exec.js.')); };
         document.head.appendChild(script);
       });
     }
@@ -82,16 +82,24 @@ function loadWasm(): Promise<DrawchiAPI> {
 }
 
 export function useGoWasm() {
+  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{ api?: DrawchiAPI; error?: string; progress: number }>({ progress: downloadProgress });
   useEffect(() => {
     let mounted = true;
     const onProgress = (progress: number) => { if (mounted) setState((state) => ({ ...state, progress })); };
     progressListeners.add(onProgress);
     onProgress(downloadProgress);
+    setState((state) => ({ ...state, error: undefined }));
     loadWasm().then((api) => { if (mounted) setState((state) => ({ ...state, api })); }).catch((error: unknown) => {
       if (mounted) setState((state) => ({ ...state, error: error instanceof Error ? error.message : String(error) }));
     });
     return () => { mounted = false; progressListeners.delete(onProgress); };
+  }, [attempt]);
+  // The loader clears its cached promise on failure, so a retry can run in place
+  // instead of forcing a full page reload.
+  const retry = useCallback(() => {
+    setState((state) => ({ ...state, error: undefined, progress: downloadProgress }));
+    setAttempt((n) => n + 1);
   }, []);
-  return state;
+  return { ...state, retry };
 }

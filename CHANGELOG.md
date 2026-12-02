@@ -11,6 +11,19 @@ Conventional Commit messages. Each release's notes are on the
 ### Fixed
 
 - **Mobile workspace controls.** Keep Save and Sync visible on narrow screens, with secondary actions in one menu.
+- **A location change can no longer race an in-flight sync.** Syncs, location changes, imports, and
+  backups are serialized in the engine, and the location menu is disabled while a save is running.
+- **Background auto-sync backs off after failures** instead of retrying on a fixed short interval.
+- **Google sign-in and Picker are more robust.** Retries reuse loaded scripts, and the picker always
+  settles once.
+- **The Wasm bridge always resolves**, even if a result cannot be encoded.
+- **Deleting a session is index-first**, so a storage failure can't leave a half-deleted drawing.
+- **Account merges converge after a storage failure** instead of leaving ambiguous references.
+- **CLI pull reads every file before writing**, so a failed read can't leave a half-updated folder.
+
+### Changed
+
+- **Go 1.27.4** builds the engine and CLI.
 
 ### Added
 

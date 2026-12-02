@@ -291,6 +291,12 @@ func (a *app) pull(ctx context.Context, cred provider.Credentials, loc provider.
 	if conflicts {
 		return 3, nil
 	}
+	type pulledFile struct {
+		name string
+		data []byte
+		rev  string
+	}
+	batch := make([]pulledFile, 0, len(names))
 	for _, n := range names {
 		f, err := a.client.Read(ctx, cred, fileLocation(loc, n))
 		if err != nil {
@@ -308,14 +314,19 @@ func (a *app) pull(ctx context.Context, cred provider.Credentials, loc provider.
 		if f.Location.Rev == "" || blobSHA(f.Data) != f.Location.Rev {
 			return 1, fmt.Errorf("remote content sha mismatch for %s", n)
 		}
-		if err := writeLocal(root, n, f.Data); err != nil {
+		batch = append(batch, pulledFile{n, f.Data, f.Location.Rev})
+	}
+	// Every read succeeded before anything is written, so a network failure can't
+	// leave the directory half-updated.
+	for _, item := range batch {
+		if err := writeLocal(root, item.name, item.data); err != nil {
 			return 1, err
 		}
-		s.Files[n] = f.Location.Rev
+		s.Files[item.name] = item.rev
 		if err := saveState(root, s); err != nil {
 			return 1, err
 		}
-		fmt.Fprintf(a.out, "pulled %s\n", n)
+		fmt.Fprintf(a.out, "pulled %s\n", item.name)
 	}
 	return 0, nil
 }

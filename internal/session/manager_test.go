@@ -2,8 +2,21 @@ package session
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 )
+
+type failIndexKV struct {
+	*MemoryStore
+	fail bool
+}
+
+func (f *failIndexKV) Set(key, value string) error {
+	if f.fail && key == IndexKey {
+		return errors.New("storage full")
+	}
+	return f.MemoryStore.Set(key, value)
+}
 
 func TestCRUDAndModified(t *testing.T) {
 	m := NewManager(NewMemoryStore(), NewMemoryStore())
@@ -77,5 +90,41 @@ func TestUpsertRemoteAndConcurrentPush(t *testing.T) {
 	updated, err := m.UpsertRemote(s.GithubPath, "three", "a", DefaultScene, nil)
 	if err != nil || updated.ID != s.ID || updated.SyncStatus != "synced" {
 		t.Fatalf("upsert: %#v %v", updated, err)
+	}
+}
+
+func TestDeleteKeepsSessionWhenIndexWriteFails(t *testing.T) {
+	kv := &failIndexKV{MemoryStore: NewMemoryStore()}
+	blobs := NewMemoryStore()
+	m := NewManager(kv, blobs)
+	s, err := m.Create("keep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetThumbnail(s.ID, "<svg/>"); err != nil {
+		t.Fatal(err)
+	}
+	kv.fail = true
+	if err := m.Delete(s.ID); err == nil {
+		t.Fatal("expected index write failure")
+	}
+	if scene, _ := blobs.Get(blobKey(s.ID)); scene == "" {
+		t.Fatal("scene deleted despite failed index write")
+	}
+	if thumb, _ := blobs.Get(thumbnailKey(s.ID)); thumb == "" {
+		t.Fatal("thumbnail deleted despite failed index write")
+	}
+	if _, err := m.Load(s.ID); err != nil {
+		t.Fatal("session lost:", err)
+	}
+	kv.fail = false
+	if err := m.Delete(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if scene, _ := blobs.Get(blobKey(s.ID)); scene != "" {
+		t.Fatal("scene left behind")
+	}
+	if thumb, _ := blobs.Get(thumbnailKey(s.ID)); thumb != "" {
+		t.Fatal("thumbnail left behind")
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/yuseferi/drawchi/internal/accounts"
 	"github.com/yuseferi/drawchi/internal/github"
@@ -308,6 +309,7 @@ type fake struct {
 	force   bool
 	message string
 	onRead  func() // test hook: runs during Read, simulating work that happens mid-request
+	onWrite func() // test hook: runs during Write, simulating work that happens mid-request
 	blobRev bool   // use Git blob SHAs as revisions, like the real GitHub provider
 }
 
@@ -325,6 +327,9 @@ func (f *fake) Read(_ context.Context, _ provider.Credentials, l provider.Locati
 	return provider.File{Data: f.data, Location: f.loc}, nil
 }
 func (f *fake) Write(_ context.Context, _ provider.Credentials, l provider.Location, data []byte, base string, force bool, msg string) (provider.WriteResult, error) {
+	if f.onWrite != nil {
+		f.onWrite()
+	}
 	f.force = force
 	f.message = msg
 	if !force && ((f.rev > 0 && base != f.loc.Rev) || (f.rev == 0 && base != "")) {
@@ -498,5 +503,40 @@ func TestListImport(t *testing.T) {
 	var doc map[string]any
 	if e = json.Unmarshal(f.data, &doc); e != nil {
 		t.Fatal(e)
+	}
+}
+
+func TestLocationChangeWaitsForInFlightSync(t *testing.T) {
+	w, f, s := setup(t)
+	ctx := context.Background()
+	if _, e := w.Sync(ctx, s.ID, "push"); e != nil {
+		t.Fatal(e)
+	}
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	f.onWrite = func() { close(entered); <-release }
+	syncDone := make(chan error, 1)
+	go func() { _, e := w.Sync(ctx, s.ID, "push"); syncDone <- e }()
+	<-entered
+	locDone := make(chan error, 1)
+	go func() {
+		_, e := w.SetLocation(s.ID, provider.Location{Provider: "github", AccountID: s.Location.AccountID, Owner: "alice", Repo: "repo", Branch: "main", Path: "diagrams/new.excalidraw"})
+		locDone <- e
+	}()
+	select {
+	case e := <-locDone:
+		t.Fatalf("SetLocation completed while a sync was writing: %v", e)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	if e := <-syncDone; e != nil {
+		t.Fatal(e)
+	}
+	if e := <-locDone; e != nil {
+		t.Fatal(e)
+	}
+	loaded, e := w.Sessions.Load(s.ID)
+	if e != nil || loaded.Location.Path != "diagrams/new.excalidraw" || loaded.SyncStatus != "local" {
+		t.Fatalf("location after serialized sync: %#v %v", loaded, e)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -204,5 +205,86 @@ func TestCredentialsAndExpiry(t *testing.T) {
 	}
 	if e = s.Disconnect(gh.ID); e != nil {
 		t.Fatal(e)
+	}
+}
+
+type failNthKV struct {
+	*session.MemoryStore
+	mu    sync.Mutex
+	key   string
+	n     int
+	count int
+}
+
+func (f *failNthKV) Set(key, value string) error {
+	f.mu.Lock()
+	if key == f.key {
+		f.count++
+		if f.count == f.n {
+			f.mu.Unlock()
+			return errors.New("storage full")
+		}
+	}
+	f.mu.Unlock()
+	return f.MemoryStore.Set(key, value)
+}
+
+func TestMergeRetriesAfterAccountWriteFailure(t *testing.T) {
+	ctx := context.Background()
+	kv := &failNthKV{MemoryStore: session.NewMemoryStore(), key: Key, n: 3}
+	m := session.NewManager(kv, session.NewMemoryStore())
+	gh := profileFunc(func(_ context.Context, token string) (string, string, string, error) {
+		if token == "old-token" {
+			return "", "", "", fmt.Errorf("rejected: %w", provider.ErrAuthRequired)
+		}
+		return "alice", "Alice", "", nil
+	})
+	a := New(kv, gh, nil)
+	a.SetRepoint(m.RepointAccount)
+	legacy, err := a.ImportGithub("old-token") // accounts write #1
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := m.Create("drawing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SetLocation(s.ID, provider.Location{Provider: "github", AccountID: legacy.ID, Owner: "alice", Repo: "repo", Path: "diagrams/"}); err != nil {
+		t.Fatal(err)
+	}
+	// The upsert is write #2; the merge's removal is write #3, which fails after
+	// the session reference was repointed.
+	if _, err := a.ConnectGithub(ctx, "new-token"); err == nil {
+		t.Fatal("expected account write failure")
+	}
+	raw, _ := kv.Get(Key)
+	var records []map[string]any
+	_ = json.Unmarshal([]byte(raw), &records)
+	if len(records) != 2 {
+		t.Fatalf("accounts after failed merge: %s", raw)
+	}
+	target := ""
+	for _, r := range records {
+		if r["login"] == "alice" {
+			target, _ = r["id"].(string)
+		}
+	}
+	items, _ := m.List()
+	if target == "" || items[0].Location.AccountID != target {
+		t.Fatalf("session not repointed to %q: %#v", target, items[0].Location)
+	}
+	// Retrying converges: the old account is removed and references stay put.
+	if _, err := a.ConnectGithub(ctx, "new-token"); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = kv.Get(Key)
+	records = nil
+	_ = json.Unmarshal([]byte(raw), &records)
+	if len(records) != 1 {
+		t.Fatalf("accounts after retry: %s", raw)
+	}
+	items, _ = m.List()
+	if items[0].Location.AccountID != target {
+		t.Fatalf("reference changed after retry: %#v", items[0].Location)
 	}
 }

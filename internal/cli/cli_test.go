@@ -43,6 +43,7 @@ type fakeGitHub struct {
 	mu        sync.Mutex
 	files     map[string][]byte
 	revisions map[string][]byte
+	failRead  map[string]bool
 	puts      int
 }
 
@@ -72,6 +73,11 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(r.URL.Path, "/repos/o/r/contents/diagrams/"):
 		name := strings.TrimPrefix(r.URL.Path, "/repos/o/r/contents/diagrams/")
 		if r.Method == "GET" {
+			if f.failRead[name] {
+				w.WriteHeader(500)
+				write(map[string]string{"message": "boom"})
+				return
+			}
 			data, ok := f.files[name]
 			if rev := r.URL.Query().Get("ref"); rev == "old" {
 				data, ok = f.revisions[name]
@@ -256,5 +262,47 @@ func TestTargetMismatchAndUsage(t *testing.T) {
 	}
 	if got := a.run(context.Background(), []string{"version"}); got != 0 {
 		t.Fatal(got)
+	}
+}
+
+func TestPullReadsBeforeWriting(t *testing.T) {
+	files := map[string][]byte{
+		"a.excalidraw": []byte(`{"type":"excalidraw","elements":[1]}`),
+		"b.excalidraw": []byte(`{"type":"excalidraw","elements":[2]}`),
+	}
+	fake := &fakeGitHub{files: files, revisions: map[string][]byte{}, failRead: map[string]bool{"b.excalidraw": true}}
+	server := httptest.NewServer(fake)
+	defer server.Close()
+	root := t.TempDir()
+	old, _ := os.Getwd()
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(old)
+	t.Setenv("DRAWCHI_TOKEN", "test-token")
+	var out, errOut bytes.Buffer
+	a := &app{client: github.New(server.URL, server.Client()), out: &out, err: &errOut, version: "test"}
+	if code := a.run(context.Background(), []string{"--repo=o/r", "pull"}); code != 1 {
+		t.Fatalf("pull with a failed read returned %d, want 1", code)
+	}
+	entries, _ := os.ReadDir(root)
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".excalidraw") {
+			t.Fatalf("wrote %s despite a failed read", entry.Name())
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, ".drawchi", "state.json")); !os.IsNotExist(err) {
+		t.Fatal("state written despite a failed read")
+	}
+	fake.mu.Lock()
+	fake.failRead = nil
+	fake.mu.Unlock()
+	if code := a.run(context.Background(), []string{"--repo=o/r", "pull"}); code != 0 {
+		t.Fatalf("retry returned %d: %s", code, errOut.String())
+	}
+	for _, name := range []string{"a.excalidraw", "b.excalidraw"} {
+		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

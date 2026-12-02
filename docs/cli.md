@@ -12,7 +12,7 @@ Download the archive for your platform from the
 (`drawchi_<version>_<os>_<arch>.tar.gz`; Windows uses `.zip`). Unpack it and put `drawchi`
 on your `PATH`.
 
-Or build it from source (Go 1.26+):
+Or build it from source (Go 1.27+):
 
 ```sh
 go install github.com/yuseferi/drawchi/cmd/drawchi@latest

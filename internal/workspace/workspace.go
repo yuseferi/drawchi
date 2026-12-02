@@ -64,7 +64,13 @@ type Workspace struct {
 	mu         sync.Mutex
 	settingsMu sync.Mutex
 	vaultMu    sync.Mutex
-	conflicts  map[string]ConflictInfo
+	// syncMu serializes remote syncs with operations that replace a session's
+	// location (SetLocation, ImportRemote, ImportBackup). Without it a push could
+	// finish its remote write after the location changed, leaving the new revision
+	// unrecorded and the next push with a spurious conflict. Lock order is
+	// vaultMu -> syncMu; syncMu never nests vaultMu.
+	syncMu    sync.Mutex
+	conflicts map[string]ConflictInfo
 }
 
 func New(kv session.KV, m *session.Manager, a *accounts.Store, providers ...provider.Provider) *Workspace {
@@ -277,6 +283,8 @@ func label(l provider.Location) provider.Location {
 func (w *Workspace) SetLocation(id string, l provider.Location) (session.Meta, error) {
 	w.vaultMu.Lock()
 	defer w.vaultMu.Unlock()
+	w.syncMu.Lock()
+	defer w.syncMu.Unlock()
 	s, e := w.Sessions.Load(id)
 	if e != nil {
 		return session.Meta{}, e
@@ -379,6 +387,8 @@ func (w *Workspace) Sync(ctx context.Context, id, mode string) (SyncResult, erro
 	if mode != "push" && mode != "pull" {
 		return SyncResult{}, invalid("unknown sync mode")
 	}
+	w.syncMu.Lock()
+	defer w.syncMu.Unlock()
 	s, e := w.Sessions.Load(id)
 	if e != nil {
 		return SyncResult{}, e
@@ -494,6 +504,8 @@ func (w *Workspace) ResolveConflict(ctx context.Context, id, choice string) (ses
 	if choice != "keepMine" && choice != "takeTheirs" && choice != "saveCopy" {
 		return session.Session{}, invalid("unknown conflict choice")
 	}
+	w.syncMu.Lock()
+	defer w.syncMu.Unlock()
 	s, e := w.Sessions.Load(id)
 	if e != nil {
 		return session.Session{}, e
@@ -582,6 +594,8 @@ var ErrUnsynced = fmt.Errorf("this file is linked to a drawing with unsynced cha
 func (w *Workspace) ImportRemote(ctx context.Context, l provider.Location, replace ...bool) (session.Session, error) {
 	w.vaultMu.Lock()
 	defer w.vaultMu.Unlock()
+	w.syncMu.Lock()
+	defer w.syncMu.Unlock()
 	if strings.HasSuffix(l.Path, ".excalidraw.enc") || strings.HasSuffix(l.Name, ".excalidraw.enc") {
 		l.Encrypted = true
 	}

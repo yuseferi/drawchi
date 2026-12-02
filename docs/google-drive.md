@@ -46,6 +46,8 @@ the files you pick. It cannot browse or read the rest of your Drive.
   get it back from **History**. GitHub doesn't have this gap: it rejects the save itself.
 
 - Shared drives are not supported yet; use My Drive or folders shared with you.
+- A library listing shows at most 500 files (five pages of 100). If a folder holds more,
+  only the first 500 are listed.
 - Google loads its sign-in and picker scripts (`accounts.google.com`, `apis.google.com`)
   only when you choose Google Drive.
 

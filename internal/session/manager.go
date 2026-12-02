@@ -404,22 +404,15 @@ func (m *Manager) Delete(id string) error {
 	if err != nil {
 		return err
 	}
-	old, err := m.blobs.Get(blobKey(id))
-	if err != nil {
-		return err
-	}
-	if err := m.blobs.Delete(thumbnailKey(id)); err != nil {
-		return err
-	}
-	if err := m.blobs.Delete(blobKey(id)); err != nil {
-		return err
-	}
+	// The index is the source of truth: commit the removal first, then clean up
+	// blobs. A failed index write leaves the session fully intact (including its
+	// thumbnail); once the index no longer references it, leftover blobs are
+	// unreachable and harmless.
 	if err := m.writeIndex(append(items[:i], items[i+1:]...)); err != nil {
-		if old != "" {
-			_ = m.blobs.Set(blobKey(id), old)
-		}
 		return err
 	}
+	_ = m.blobs.Delete(thumbnailKey(id))
+	_ = m.blobs.Delete(blobKey(id))
 	return nil
 }
 

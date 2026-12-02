@@ -35,7 +35,12 @@ func promise(fn operation, args []js.Value) js.Value {
 				}
 				b, e := json.Marshal(r)
 				if e != nil {
-					b, _ = json.Marshal(workspace.Result{Error: e.Error()})
+					// The fallback only contains a string, so it cannot fail; keep a
+					// literal last resort so the promise always resolves.
+					b, e = json.Marshal(workspace.Result{Error: "could not encode result: " + e.Error()})
+					if e != nil {
+						b = []byte(`{"ok":false,"data":null,"error":"could not encode result","code":""}`)
+					}
 				}
 				resolve.Invoke(js.Global().Get("JSON").Call("parse", string(b)))
 			}()

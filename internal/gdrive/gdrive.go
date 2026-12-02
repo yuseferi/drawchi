@@ -25,6 +25,10 @@ const (
 	mimeType      = "application/vnd.excalidraw+json"
 )
 
+// maxListPages bounds library listing: 5 pages of 100 files (500 total). The cap
+// is documented in docs/google-drive.md.
+const maxListPages = 5
+
 // Client talks to the Drive API with per-request bearer credentials.
 type Client struct {
 	apiBase    string
@@ -218,7 +222,7 @@ func (c *Client) uploadMediaWithMime(ctx context.Context, token string, loc prov
 	return provider.WriteResult{Location: resolveLocation(loc, f)}, nil
 }
 
-// List returns up to five pages of visible .excalidraw files.
+// List returns up to maxListPages pages of visible .excalidraw files.
 func (c *Client) List(ctx context.Context, cred provider.Credentials, folder provider.Location) ([]provider.Entry, error) {
 	q := "trashed = false and name contains '.excalidraw'"
 	if folder.FolderID != "" {
@@ -226,7 +230,7 @@ func (c *Client) List(ctx context.Context, cred provider.Credentials, folder pro
 	}
 	params := url.Values{"q": {q}, "fields": {"nextPageToken,files(id,name,version,size,modifiedTime,webViewLink,parents)"}, "pageSize": {"100"}}
 	entries := make([]provider.Entry, 0)
-	for page := 0; page < 5; page++ {
+	for page := 0; page < maxListPages; page++ {
 		var result fileList
 		if err := c.jsonRequest(ctx, cred.Token, http.MethodGet, c.apiBase+"/files", params, "", nil, &result); err != nil {
 			return nil, err

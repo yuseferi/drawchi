@@ -20,6 +20,12 @@ type Backup struct {
 }
 
 func (w *Workspace) ExportBackup(includeAccounts bool, version string) (Backup, error) {
+	// Take a consistent snapshot: no sync, location change or vault transition can
+	// interleave with the session/account reads below.
+	w.vaultMu.Lock()
+	defer w.vaultMu.Unlock()
+	w.syncMu.Lock()
+	defer w.syncMu.Unlock()
 	b := Backup{Format: "drawchi-backup", Version: 1, CreatedAt: time.Now().UTC().Format(time.RFC3339Nano), AppVersion: version}
 	var err error
 	b.Settings, err = w.GetSettings()
@@ -46,6 +52,8 @@ func (w *Workspace) ExportBackup(includeAccounts bool, version string) (Backup, 
 func (w *Workspace) ImportBackup(raw, mode string) (session.ImportSummary, error) {
 	w.vaultMu.Lock()
 	defer w.vaultMu.Unlock()
+	w.syncMu.Lock()
+	defer w.syncMu.Unlock()
 	if mode != "merge" && mode != "replace" {
 		return session.ImportSummary{}, invalid("invalid import mode")
 	}

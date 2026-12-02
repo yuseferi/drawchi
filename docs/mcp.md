@@ -16,7 +16,7 @@ open in the drawchi app, excalidraw.com, VS Code, or Obsidian.
 
 Download it for macOS, Linux, or Windows from the
 [latest release](https://github.com/yuseferi/drawchi/releases/latest), unpack it, and put
-`drawchi` on your `PATH`. Or build it with Go 1.26+:
+`drawchi` on your `PATH`. Or build it with Go 1.27+:
 
 ```sh
 go install github.com/yuseferi/drawchi/cmd/drawchi@latest

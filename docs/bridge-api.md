@@ -10,7 +10,7 @@ rejects:
 
 ```ts
 interface Result<T> { ok: boolean; data: T | null; error: string; code: ErrorCode }
-type ErrorCode = "" | "auth_required" | "not_found" | "forbidden" | "rate_limited" | "network" | "invalid_input";
+type ErrorCode = "" | "auth_required" | "not_found" | "forbidden" | "rate_limited" | "network" | "invalid_input" | "locked" | "bad_passphrase";
 ```
 
 `code` tells the UI how to react. For example, on `auth_required` it asks you to reconnect
@@ -40,7 +40,7 @@ interface Session extends SessionMeta { sceneJSON: string }
 interface Account {
   id: string; provider: "github" | "gdrive";
   login: string; displayName: string; avatarUrl: string; createdAt: string;
-  status: "ok" | "needs_auth" | "invalid";
+  status: "ok" | "needs_auth" | "invalid" | "locked";
 }
 
 interface SyncResult  { meta: SessionMeta; conflict: ConflictInfo | null; commitUrl: string }

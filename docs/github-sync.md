@@ -93,6 +93,8 @@ Other behavior to know:
 - **API rate limit:** 5,000 requests per hour per token. A push uses two requests, and a pull
   or a list uses one. The pickers use a few more each time the wizard opens, and caches
   them for about a minute.
+- The repository and branch pickers show at most 300 entries (three pages of 100).
+  Repositories are sorted most recently pushed first.
 - Only github.com is supported. GitHub Enterprise Server would need a configurable API base
   URL. The client already supports one internally (`github.New(baseURL, …)`).
 

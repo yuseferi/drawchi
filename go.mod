@@ -1,6 +1,6 @@
 module github.com/yuseferi/drawchi
 
-go 1.26.1
+go 1.27.4
 
 require (
 	github.com/modelcontextprotocol/go-sdk v1.9.0

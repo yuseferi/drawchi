@@ -30,6 +30,11 @@ type FolderOption struct {
 	ExcalidrawCount int    `json:"excalidrawCount"`
 }
 
+// maxDiscoveryPages bounds picker requests so a huge account cannot stall the
+// wizard: 3 pages of 100 repositories or branches (300 total). The cap is
+// documented in docs/github-sync.md.
+const maxDiscoveryPages = 3
+
 type discoveryKey struct {
 	token                     [32]byte
 	kind, owner, repo, branch string
@@ -193,7 +198,7 @@ func (c *Client) ListRepos(ctx context.Context, token string) ([]RepoOption, err
 	}
 	results := []RepoOption{}
 	endpoint := "/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member"
-	for page := 0; page < 3 && endpoint != ""; page++ {
+	for page := 0; page < maxDiscoveryPages && endpoint != ""; page++ {
 		var items []struct {
 			FullName string `json:"full_name"`
 			Owner    struct {
@@ -214,7 +219,7 @@ func (c *Client) ListRepos(ctx context.Context, token string) ([]RepoOption, err
 		for _, item := range items {
 			results = append(results, RepoOption{FullName: item.FullName, Owner: item.Owner.Login, Name: item.Name, Private: item.Private, DefaultBranch: item.DefaultBranch, CanPush: item.Permissions.Push, PushedAt: item.PushedAt})
 		}
-		if page < 2 {
+		if page < maxDiscoveryPages-1 {
 			endpoint, err = c.nextEndpoint(endpoint, headers)
 			if err != nil {
 				return nil, err
@@ -242,7 +247,7 @@ func (c *Client) ListBranches(ctx context.Context, token, owner, repoName string
 	}
 	results := []string{}
 	endpoint := repoPath(cfg) + "/branches?per_page=100"
-	for page := 0; page < 3 && endpoint != ""; page++ {
+	for page := 0; page < maxDiscoveryPages && endpoint != ""; page++ {
 		var items []struct {
 			Name string `json:"name"`
 		}
@@ -257,7 +262,7 @@ func (c *Client) ListBranches(ctx context.Context, token, owner, repoName string
 		for _, item := range items {
 			results = append(results, item.Name)
 		}
-		if page < 2 {
+		if page < maxDiscoveryPages-1 {
 			endpoint, err = c.nextEndpoint(endpoint, headers)
 			if err != nil {
 				return nil, err

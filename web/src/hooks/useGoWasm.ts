@@ -43,7 +43,7 @@ function trackDownload(response: Response): Response {
 function loadWasm(): Promise<DrawchiAPI> {
   if (window.drawchi) { updateProgress(1); return Promise.resolve(window.drawchi); }
   if (loading) return loading;
-  loading = (async () => {
+  const attempt = (async () => {
     if (!window.Go) {
       await new Promise<void>((resolve, reject) => {
         const script = document.createElement('script');
@@ -74,7 +74,11 @@ function loadWasm(): Promise<DrawchiAPI> {
     }
     throw new Error('The Go engine did not become ready.');
   })();
-  return loading;
+  loading = attempt;
+  // A transient failure (offline, stale service worker) must not poison later
+  // retries in this tab; the error screen can offer a retry without a reload.
+  attempt.catch(() => { if (loading === attempt) loading = undefined; });
+  return attempt;
 }
 
 export function useGoWasm() {

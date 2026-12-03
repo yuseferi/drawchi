@@ -1,9 +1,9 @@
 # drawchi CLI
 
-`drawchi` syncs a folder of `.excalidraw` files with a GitHub repository from your terminal.
-It uses the same conflict-safe GitHub engine as the web app, so it never overwrites a file
-that changed on GitHub since you last synced. That makes it suitable for scripts, CI, and
-people who prefer the terminal.
+`drawchi` syncs a folder of `.excalidraw` files with a GitHub repository or a Google Drive
+folder from your terminal. It uses the same conflict-safe engine as the web app, so it never
+overwrites a file that changed remotely since you last synced. That makes it suitable for
+scripts, CI, and people who prefer the terminal.
 
 ## Install
 
@@ -33,13 +33,42 @@ The token needs **Contents: Read and write** on the repository. A
 limited to that repository is best. In GitHub Actions, the built-in `GITHUB_TOKEN` works if
 the workflow has `contents: write`.
 
-## Choosing the repository
+### Google Drive
+
+Drive uses the `drive.file` scope, so drawchi only sees files it created or that you pick.
+Choose it with `--provider gdrive` and a folder:
 
 | Option | Default |
 |---|---|
-| `--repo owner/repo` | The `origin` remote of the git repository in the current directory |
-| `--branch name` | The repository's default branch |
-| `--dir path` | `diagrams`, the remote folder |
+| `--provider gdrive` | `github` |
+| `--folder id` | `root` (the folder ID from the Drive URL) |
+| `--token token` | A short-lived Google access token, for CI |
+
+For interactive use, drawchi signs in with Google's **device flow** the first time:
+
+1. Create an OAuth client of type **TVs and Limited Input devices** in the
+   [Google Cloud console](https://console.cloud.google.com/auth/clients), with the Drive API
+   enabled.
+2. Pass its client ID with `--google-client-id`, or set `DRAWCHI_GOOGLE_CLIENT_ID`.
+   If the client has a secret, pass `--google-client-secret` or set
+   `DRAWCHI_GOOGLE_CLIENT_SECRET`.
+3. Run a Drive command. drawchi prints a URL and a code; open the URL, enter the code, and
+   approve access. The refresh token is cached in your user config directory
+   (`$XDG_CONFIG_HOME/drawchi/google-token.json`, mode `0600`) so later commands don't ask
+   again. Set `DRAWCHI_CONFIG_DIR` to use a different directory.
+
+For CI, pass a short-lived access token with `--token` or `DRAWCHI_GOOGLE_TOKEN` instead of
+caching a refresh token.
+
+## Choosing the repository or folder
+
+| Option | Default |
+|---|---|
+| `--provider github\|gdrive` | `github` |
+| `--repo owner/repo` | The `origin` remote of the git repository in the current directory (GitHub only) |
+| `--branch name` | The repository's default branch (GitHub only) |
+| `--dir path` | `diagrams`, the remote folder (GitHub only) |
+| `--folder id` | `root`, the Drive folder ID (Google Drive only) |
 
 ## Commands
 
@@ -58,13 +87,16 @@ Add `--json` to `ls`, `status`, `history`, or `check` for machine-readable outpu
 
 ### How conflict detection works
 
-After a `pull` or `push`, the CLI records each file's GitHub blob sha in
-`.drawchi/state.json` in the local folder. On the next `push`, it sends that sha. If someone
-changed the file on GitHub in the meantime, the push writes nothing, reports the conflict, and
-exits with code **3**. Run `pull` to take their version, or `push --force` to keep yours.
-Either way, the other version stays in Git history.
-If `.drawchi` is absent, the CLI reads `.drawvault/state.json` and writes the migrated
-state to `.drawchi/state.json` on the next save.
+After a `pull` or `push`, the CLI records each file's remote revision and a local content
+hash in `.drawchi/state.json` in the local folder. On the next `push`, it sends that revision.
+If someone changed the file remotely in the meantime, the push writes nothing, reports the
+conflict, and exits with code **3**. Run `pull` to take their version, or `push --force` to
+keep yours. Either way, the other version stays in GitHub history or Drive revisions.
+
+State is scoped to the provider and target: a GitHub repository/branch/folder or a Drive
+folder. The CLI refuses to reuse state for a different target. If `.drawchi` is absent, it
+reads `.drawvault/state.json` and writes the migrated state to `.drawchi/state.json` on the
+next save.
 
 Commits are titled `chore(diagram): update <name> via drawchi CLI`.
 
@@ -90,10 +122,18 @@ drawchi --repo acme/architecture push
 
 # In CI, report the sync state as JSON
 drawchi --repo "$GITHUB_REPOSITORY" --json status
+
+# Google Drive: sign in once, then sync a folder by its Drive ID
+export DRAWCHI_GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+drawchi --provider gdrive --folder 1AbCdEfGhIjKlMnOp pull
+drawchi --provider gdrive --folder 1AbCdEfGhIjKlMnOp push
+
+# In CI, use a short-lived Drive access token
+DRAWCHI_GOOGLE_TOKEN="$GOOGLE_ACCESS_TOKEN" drawchi --provider gdrive --folder 1AbCdEfGhIjKlMnOp status
 ```
 
 ## Limits
 
-- GitHub only for now. Google Drive needs an OAuth device flow, which is on the roadmap.
 - One flat remote folder per local folder; subfolders aren't synced.
 - Encrypted drawings (`.excalidraw.enc`) aren't supported by the CLI yet.
+- Drive listings show at most 500 files, and GitHub repository/branch pickers at most 300.

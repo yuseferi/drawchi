@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -16,11 +17,14 @@ import (
 )
 
 type state struct {
-	Owner  string            `json:"owner"`
-	Repo   string            `json:"repo"`
-	Branch string            `json:"branch"`
-	Dir    string            `json:"dir"`
-	Files  map[string]string `json:"files"`
+	Provider string            `json:"provider,omitempty"`
+	Owner    string            `json:"owner"`
+	Repo     string            `json:"repo"`
+	Branch   string            `json:"branch"`
+	Dir      string            `json:"dir"`
+	FolderID string            `json:"folderId,omitempty"`
+	Files    map[string]string `json:"files"`
+	Local    map[string]string `json:"local,omitempty"`
 }
 
 // State is the CLI's on-disk sync state, shared with the MCP backend.
@@ -30,7 +34,11 @@ func LoadState(root string, loc provider.Location) (State, error) { return loadS
 func SaveState(root string, s State) error                        { return saveState(root, s) }
 
 func loadState(root string, loc provider.Location) (state, error) {
-	s := state{Owner: loc.Owner, Repo: loc.Repo, Branch: loc.Branch, Dir: loc.Path, Files: map[string]string{}}
+	providerName := loc.Provider
+	if providerName == "" {
+		providerName = "github"
+	}
+	s := state{Provider: providerName, Owner: loc.Owner, Repo: loc.Repo, Branch: loc.Branch, Dir: loc.Path, FolderID: loc.FolderID, Files: map[string]string{}, Local: map[string]string{}}
 	dir := filepath.Join(root, ".drawchi")
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		// Read the old state only when the new state directory doesn't exist.
@@ -49,14 +57,32 @@ func loadState(root string, loc provider.Location) (state, error) {
 	if err = json.Unmarshal(b, &loaded); err != nil {
 		return s, fmt.Errorf("read state: %w", err)
 	}
-	if !strings.EqualFold(loaded.Owner, s.Owner) || !strings.EqualFold(loaded.Repo, s.Repo) || loaded.Branch != s.Branch || loaded.Dir != s.Dir {
-		return s, errors.New("local state belongs to a different repository, branch or folder")
+	if loaded.Provider == "" {
+		loaded.Provider = "github" // state written before providers existed
+	}
+	if loaded.Provider != s.Provider {
+		return s, errors.New("local state belongs to a different storage provider")
+	}
+	if s.Provider == "github" {
+		if !strings.EqualFold(loaded.Owner, s.Owner) || !strings.EqualFold(loaded.Repo, s.Repo) || loaded.Branch != s.Branch || loaded.Dir != s.Dir {
+			return s, errors.New("local state belongs to a different repository, branch or folder")
+		}
+	} else if loaded.FolderID != s.FolderID {
+		return s, errors.New("local state belongs to a different Drive folder")
 	}
 	if loaded.Files == nil {
 		return s, errors.New("invalid state: missing files map")
 	}
+	if loaded.Local == nil {
+		loaded.Local = map[string]string{}
+	}
 	for name, sha := range loaded.Files {
 		if !validStatePath(name) || sha == "" {
+			return s, errors.New("invalid state file entry")
+		}
+	}
+	for name, hash := range loaded.Local {
+		if !validStatePath(name) || hash == "" {
 			return s, errors.New("invalid state file entry")
 		}
 	}
@@ -126,6 +152,17 @@ func blobSHA(data []byte) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// localHash identifies local content for change detection. GitHub revisions are
+// Git blob SHAs, so the same function works on both sides. Drive revisions are
+// opaque version numbers, so Drive uses a plain content hash.
+func localHash(providerName string, data []byte) string {
+	if providerName == "gdrive" {
+		sum := sha256.Sum256(data)
+		return hex.EncodeToString(sum[:])
+	}
+	return blobSHA(data)
+}
+
 func localData(root, name string) ([]byte, bool, error) {
 	r, err := os.OpenRoot(root)
 	if errors.Is(err, os.ErrNotExist) {
@@ -156,6 +193,9 @@ func remoteEntries(ctx context.Context, a *app, cred provider.Credentials, loc p
 	}
 	out := make(map[string]provider.Entry, len(entries))
 	for _, e := range entries {
+		if strings.HasSuffix(e.Name, ".excalidraw.enc") {
+			continue // encrypted drawings aren't supported by the CLI yet
+		}
 		if _, err := fileName(e.Name); err != nil {
 			return nil, err
 		}
@@ -237,13 +277,19 @@ func (a *app) status(ctx context.Context, cred provider.Credentials, loc provide
 		}
 		local := ""
 		if exists {
-			local = blobSHA(data)
+			local = localHash(s.Provider, data)
 		}
 		base, rem := s.Files[n], remote[n].Location.Rev
+		baseLocal := s.Local[n]
+		if baseLocal == "" && s.Provider != "gdrive" {
+			baseLocal = base // state written before local hashes were tracked
+		}
 		stateName := "in sync"
-		localChanged, remoteChanged := local != base, rem != base
+		localChanged, remoteChanged := local != baseLocal, rem != base
 		switch {
-		case local == rem && local != "":
+		case s.Provider != "gdrive" && local == rem && local != "":
+			stateName = "in sync"
+		case !localChanged && !remoteChanged:
 			stateName = "in sync"
 		case localChanged && remoteChanged:
 			stateName = "conflict"
@@ -277,13 +323,31 @@ func (a *app) pull(ctx context.Context, cred provider.Credentials, loc provider.
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	baseLocal := func(name string) string {
+		if v := s.Local[name]; v != "" {
+			return v
+		}
+		if s.Provider != "gdrive" {
+			return s.Files[name] // state written before local hashes were tracked
+		}
+		return ""
+	}
 	conflicts := false
 	for _, n := range names {
 		data, exists, err := localData(root, n)
 		if err != nil {
 			return 1, err
 		}
-		if exists && !force && blobSHA(data) != s.Files[n] && blobSHA(data) != remote[n].Location.Rev {
+		if !exists || force {
+			continue
+		}
+		local := localHash(s.Provider, data)
+		if s.Provider == "gdrive" {
+			if local != baseLocal(n) {
+				fmt.Fprintf(a.err, "conflict: locally modified %s\n", n)
+				conflicts = true
+			}
+		} else if local != baseLocal(n) && local != remote[n].Location.Rev {
 			fmt.Fprintf(a.err, "conflict: locally modified %s\n", n)
 			conflicts = true
 		}
@@ -292,13 +356,15 @@ func (a *app) pull(ctx context.Context, cred provider.Credentials, loc provider.
 		return 3, nil
 	}
 	type pulledFile struct {
-		name string
-		data []byte
-		rev  string
+		name  string
+		data  []byte
+		rev   string
+		local string
 	}
 	batch := make([]pulledFile, 0, len(names))
 	for _, n := range names {
-		f, err := a.client.Read(ctx, cred, fileLocation(loc, n))
+		entry := remote[n]
+		f, err := a.client.Read(ctx, cred, entry.Location)
 		if err != nil {
 			return 1, err
 		}
@@ -307,14 +373,22 @@ func (a *app) pull(ctx context.Context, cred provider.Credentials, loc provider.
 		if err != nil {
 			return 1, err
 		}
-		if exists && !force && blobSHA(data) != s.Files[n] && blobSHA(data) != f.Location.Rev {
+		local := ""
+		if exists {
+			local = localHash(s.Provider, data)
+		}
+		remoteHash := localHash(s.Provider, f.Data)
+		if exists && !force && local != baseLocal(n) && local != remoteHash {
 			fmt.Fprintf(a.err, "conflict: locally modified %s\n", n)
 			return 3, nil
 		}
-		if f.Location.Rev == "" || blobSHA(f.Data) != f.Location.Rev {
+		if f.Location.Rev == "" {
+			return 1, fmt.Errorf("remote file %s has no revision", n)
+		}
+		if s.Provider != "gdrive" && blobSHA(f.Data) != f.Location.Rev {
 			return 1, fmt.Errorf("remote content sha mismatch for %s", n)
 		}
-		batch = append(batch, pulledFile{n, f.Data, f.Location.Rev})
+		batch = append(batch, pulledFile{n, f.Data, f.Location.Rev, remoteHash})
 	}
 	// Every read succeeded before anything is written, so a network failure can't
 	// leave the directory half-updated.
@@ -323,6 +397,7 @@ func (a *app) pull(ctx context.Context, cred provider.Credentials, loc provider.
 			return 1, err
 		}
 		s.Files[item.name] = item.rev
+		s.Local[item.name] = item.local
 		if err := saveState(root, s); err != nil {
 			return 1, err
 		}
@@ -376,10 +451,23 @@ func (a *app) push(ctx context.Context, cred provider.Credentials, loc provider.
 	if err != nil {
 		return 1, err
 	}
+	baseLocal := func(name string) string {
+		if v := s.Local[name]; v != "" {
+			return v
+		}
+		if s.Provider != "gdrive" {
+			return s.Files[name] // state written before local hashes were tracked
+		}
+		return ""
+	}
 	conflicts := false
 	for n, data := range dataByName {
-		base, rem, local := s.Files[n], remote[n].Location.Rev, blobSHA(data)
-		if local == base || local == rem {
+		base, rem := s.Files[n], remote[n].Location.Rev
+		local := localHash(s.Provider, data)
+		if s.Provider != "gdrive" && local == rem && rem != "" {
+			continue
+		}
+		if local == baseLocal(n) {
 			continue
 		}
 		if !force && rem != base {
@@ -396,8 +484,9 @@ func (a *app) push(ctx context.Context, cred provider.Credentials, loc provider.
 			continue
 		}
 		delete(dataByName, n)
-		base, rem, local := s.Files[n], remote[n].Location.Rev, blobSHA(data)
-		if local == rem && rem != "" {
+		base, rem := s.Files[n], remote[n].Location.Rev
+		local := localHash(s.Provider, data)
+		if s.Provider != "gdrive" && local == rem && rem != "" {
 			if base != rem {
 				s.Files[n] = rem
 				if err := saveState(root, s); err != nil {
@@ -406,10 +495,14 @@ func (a *app) push(ctx context.Context, cred provider.Credentials, loc provider.
 			}
 			continue
 		}
-		if local == base && (!force || rem == base) {
+		if local == baseLocal(n) && (!force || rem == base) {
 			continue
 		}
-		result, err := a.client.Write(ctx, cred, fileLocation(loc, n), data, base, force, "chore(diagram): update "+n+" via drawchi CLI")
+		target := newRemoteLocation(loc, n)
+		if entry, ok := remote[n]; ok {
+			target = entry.Location
+		}
+		result, err := a.client.Write(ctx, cred, target, data, base, force, "chore(diagram): update "+n+" via drawchi CLI")
 		if err != nil {
 			var conflict *provider.ConflictError
 			if errors.As(err, &conflict) {
@@ -418,6 +511,7 @@ func (a *app) push(ctx context.Context, cred provider.Credentials, loc provider.
 			return 1, err
 		}
 		s.Files[n] = result.Location.Rev
+		s.Local[n] = local
 		if err := saveState(root, s); err != nil {
 			return 1, err
 		}

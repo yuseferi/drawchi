@@ -96,9 +96,9 @@ and folder from lists.
 
 ### Also from the terminal
 
-- **`drawchi` CLI.** Pull, push, check status, and browse history of a repo's diagrams
-  from the command line, with the same conflict-safe sync. Works in CI too.
-  [CLI guide](docs/cli.md)
+- **`drawchi` CLI.** Pull, push, check status, and browse history of a GitHub repo's or
+  Google Drive folder's diagrams from the command line, with the same conflict-safe sync.
+  Works in CI too. [CLI guide](docs/cli.md)
 
 <p align="center"><img src="docs/assets/screenshot-wizard.png" alt="The Save to… wizard, review step: repository, branch, folder, and file name" width="720"></p>
 
@@ -215,7 +215,7 @@ make dev        # builds the Wasm engine and starts Vite on http://localhost:517
 ## Roadmap
 
 - Shared drives in Google Drive
-- Google Drive and encrypted drawings in the CLI
+- Encrypted drawings in the CLI
 - A smaller, faster-loading engine (a fetch-based HTTP layer instead of Go's `net/http`)
 - Dropbox and OneDrive
 - One-click "Sign in with GitHub" (needs a GitHub App and a small token-exchange worker)

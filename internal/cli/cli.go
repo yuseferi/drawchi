@@ -18,11 +18,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yuseferi/drawchi/internal/gdrive"
 	"github.com/yuseferi/drawchi/internal/github"
 	"github.com/yuseferi/drawchi/internal/provider"
 )
 
-const usage = `drawchi — sync Excalidraw files with GitHub
+const usage = `drawchi — sync Excalidraw files with GitHub or Google Drive
 
 Usage: drawchi [options] <command> [options] [arguments]
 
@@ -31,21 +32,29 @@ Commands:
   pull [--force] [local-dir] Download remote drawings (default local-dir: .)
   push [--force] [files...]  Upload changed local drawings (default: *.excalidraw)
   status                     Compare local and remote drawings
-  history <file>             List commits for a drawing
-  restore <file> <sha>       Write a historical revision locally
-  check                      Check token, repository, branch and write access
+  history <file>             List revisions for a drawing
+  restore <file> <revision>  Write a historical revision locally
+  check                      Check access to the repository or Drive folder
   mcp [options]              Serve diagram tools over MCP (stdio by default)
   version                    Print version
   help                       Show this help
 
 Options:
+  --provider name            github (default) or gdrive
   --repo owner/repo          GitHub repository (default: git origin)
   --branch name              GitHub branch (default: repository default)
-  --dir path                 Remote folder (default: diagrams)
-  --token token              GitHub token (otherwise DRAWCHI_TOKEN, DRAWVAULT_TOKEN,
-                             GITHUB_TOKEN, GH_TOKEN, or gh auth token; never saved)
+  --dir path                 GitHub remote folder (default: diagrams)
+  --folder id                Google Drive folder ID (default: root)
+  --token token              GitHub token, or a Google Drive access token
+  --google-client-id id      Google OAuth client ID (or DRAWCHI_GOOGLE_CLIENT_ID)
+  --google-client-secret s   Google OAuth client secret (or DRAWCHI_GOOGLE_CLIENT_SECRET)
   --json                     Machine-readable ls, status, history, or check
   --force                    Override conflicts for pull or push
+
+GitHub tokens come from --token, DRAWCHI_TOKEN, DRAWVAULT_TOKEN, GITHUB_TOKEN,
+GH_TOKEN, or gh auth token. Drive access tokens come from --token or
+DRAWCHI_GOOGLE_TOKEN; otherwise drawchi signs in with Google's device flow and
+caches the refresh token in your user config directory.
 
 State is kept in .drawchi/state.json in the local directory. Legacy
 .drawvault/state.json is read if .drawchi is absent and saved to .drawchi.
@@ -59,18 +68,40 @@ MCP options: --local dir | --repo owner/repo [--branch name] [--dir path],
 
 type options struct {
 	repo, branch, dir, token string
+	provider, folder         string
+	googleClientID           string
+	googleClientSecret       string
 	json, force              bool
 }
 
+type remoteClient interface {
+	provider.Provider
+	provider.Historian
+}
+
 type app struct {
-	client   *github.Client
+	client   remoteClient
+	github   *github.Client
+	gdrive   *gdrive.Client
 	out, err io.Writer
 	version  string
 }
 
+func (a *app) githubClient() *github.Client {
+	if a.github != nil {
+		return a.github
+	}
+	if client, ok := a.client.(*github.Client); ok {
+		return client
+	}
+	return nil
+}
+
 // Run executes a command and returns its process exit code.
 func Run(ctx context.Context, args []string, out, errOut io.Writer, version string) int {
-	return (&app{client: github.New("", &http.Client{Timeout: 30 * time.Second}), out: out, err: errOut, version: version}).run(ctx, args)
+	hc := &http.Client{Timeout: 30 * time.Second}
+	gh := github.New("", hc)
+	return (&app{client: gh, github: gh, gdrive: gdrive.New("", "", hc), out: out, err: errOut, version: version}).run(ctx, args)
 }
 
 // Parse flags on either side of the command or positional arguments.
@@ -82,6 +113,10 @@ func parse(args []string) (options, string, []string, error) {
 	fs.StringVar(&o.branch, "branch", "", "")
 	fs.StringVar(&o.dir, "dir", "diagrams", "")
 	fs.StringVar(&o.token, "token", "", "")
+	fs.StringVar(&o.provider, "provider", "github", "")
+	fs.StringVar(&o.folder, "folder", "root", "")
+	fs.StringVar(&o.googleClientID, "google-client-id", "", "")
+	fs.StringVar(&o.googleClientSecret, "google-client-secret", "", "")
 	fs.BoolVar(&o.json, "json", false, "")
 	fs.BoolVar(&o.force, "force", false, "")
 	var flags, positional []string
@@ -100,7 +135,7 @@ func parse(args []string) (options, string, []string, error) {
 		}
 		flags = append(flags, a)
 		name := strings.TrimLeft(strings.SplitN(a, "=", 2)[0], "-")
-		if (name == "repo" || name == "branch" || name == "dir" || name == "token") && !strings.Contains(a, "=") {
+		if (name == "repo" || name == "branch" || name == "dir" || name == "token" || name == "provider" || name == "folder" || name == "google-client-id" || name == "google-client-secret") && !strings.Contains(a, "=") {
 			if i+1 >= len(args) {
 				return o, "", nil, fmt.Errorf("%s requires a value", a)
 			}
@@ -110,6 +145,14 @@ func parse(args []string) (options, string, []string, error) {
 	}
 	if err := fs.Parse(flags); err != nil {
 		return o, "", nil, err
+	}
+	switch o.provider {
+	case "", "github":
+		o.provider = "github"
+	case "gdrive", "drive":
+		o.provider = "gdrive"
+	default:
+		return o, "", nil, fmt.Errorf("unknown provider %q (use github or gdrive)", o.provider)
 	}
 	if len(positional) == 0 {
 		return o, "", nil, errors.New("missing command")
@@ -160,6 +203,14 @@ func (a *app) run(ctx context.Context, args []string) int {
 		fmt.Fprintln(a.out, a.version)
 		return 0
 	}
+	if o.provider == "gdrive" {
+		return a.runDrive(ctx, o, cmd, rest)
+	}
+	return a.runGithub(ctx, o, cmd, rest)
+}
+
+func (a *app) runGithub(ctx context.Context, o options, cmd string, rest []string) int {
+	var err error
 	if o.repo == "" {
 		b, e := exec.CommandContext(ctx, "git", "remote", "get-url", "origin").Output()
 		if e != nil {
@@ -185,7 +236,7 @@ func (a *app) run(ctx context.Context, args []string) int {
 	loc := provider.Location{Provider: "github", Owner: owner, Repo: repo, Branch: o.branch, Path: strings.Trim(o.dir, "/")}
 	cred := provider.Credentials{Token: o.token}
 	if cmd == "check" {
-		report, e := a.client.Check(ctx, o.token, owner, repo, o.branch)
+		report, e := a.githubClient().Check(ctx, o.token, owner, repo, o.branch)
 		if e != nil {
 			fmt.Fprintln(a.err, e)
 			return 1
@@ -276,21 +327,21 @@ func ResolveToken(ctx context.Context, token string) string {
 
 // ResolveDefaultBranch resolves the repository default using the CLI's GitHub client.
 func ResolveDefaultBranch(ctx context.Context, client *github.Client, cred provider.Credentials, loc provider.Location) (string, error) {
-	return (&app{client: client}).defaultBranch(ctx, cred, loc)
+	return (&app{github: client}).defaultBranch(ctx, cred, loc)
 }
 
 // ValidRemoteDir validates the remote folder name used by the CLI.
 func ValidRemoteDir(dir string) error { return validRemoteDir(dir) }
 
 func (a *app) defaultBranch(ctx context.Context, cred provider.Credentials, loc provider.Location) (string, error) {
-	u := a.client.BaseURL + "/repos/" + url.PathEscape(loc.Owner) + "/" + url.PathEscape(loc.Repo)
+	u := a.githubClient().BaseURL + "/repos/" + url.PathEscape(loc.Owner) + "/" + url.PathEscape(loc.Repo)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("Authorization", "Bearer "+cred.Token)
 	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := a.client.HTTPClient.Do(req)
+	resp, err := a.githubClient().HTTPClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("resolve repository default branch: %w", err)
 	}
@@ -330,6 +381,31 @@ func fileLocation(folder provider.Location, name string) provider.Location {
 	return folder
 }
 
+// newRemoteLocation builds the location for a file that may not exist remotely yet.
+// Drive addresses files by folder + name; GitHub by folder path + name.
+func newRemoteLocation(folder provider.Location, name string) provider.Location {
+	if folder.Provider == "gdrive" {
+		folder.Name = name
+		folder.FileID = ""
+		folder.Path = ""
+		return folder
+	}
+	return fileLocation(folder, name)
+}
+
+func (a *app) findRemote(ctx context.Context, cred provider.Credentials, loc provider.Location, name string) (provider.Entry, error) {
+	entries, err := a.client.List(ctx, cred, loc)
+	if err != nil {
+		return provider.Entry{}, err
+	}
+	for _, e := range entries {
+		if e.Name == name && !strings.HasSuffix(e.Name, ".excalidraw.enc") {
+			return e, nil
+		}
+	}
+	return provider.Entry{}, fmt.Errorf("remote drawing %q not found: %w", name, provider.ErrNotFound)
+}
+
 type listing struct {
 	Name    string `json:"name"`
 	Size    int64  `json:"size"`
@@ -344,10 +420,13 @@ func (a *app) list(ctx context.Context, cred provider.Credentials, loc provider.
 	}
 	rows := make([]listing, 0, len(entries))
 	for _, e := range entries {
+		if strings.HasSuffix(e.Name, ".excalidraw.enc") {
+			continue // encrypted drawings aren't supported by the CLI yet
+		}
 		if _, err := fileName(e.Name); err != nil {
 			return 1, err
 		}
-		h, err := a.client.History(ctx, cred, fileLocation(loc, e.Name), 1)
+		h, err := a.client.History(ctx, cred, e.Location, 1)
 		if err != nil {
 			return 1, err
 		}
@@ -372,7 +451,11 @@ func (a *app) history(ctx context.Context, cred provider.Credentials, loc provid
 	if err != nil {
 		return 2, err
 	}
-	h, err := a.client.History(ctx, cred, fileLocation(loc, name), 100)
+	entry, err := a.findRemote(ctx, cred, loc, name)
+	if err != nil {
+		return 1, err
+	}
+	h, err := a.client.History(ctx, cred, entry.Location, 100)
 	if err != nil {
 		return 1, err
 	}
@@ -393,7 +476,11 @@ func (a *app) restore(ctx context.Context, cred provider.Credentials, loc provid
 	if rev == "" {
 		return 2, errors.New("revision is required")
 	}
-	data, err := a.client.ReadRevision(ctx, cred, fileLocation(loc, name), rev)
+	entry, err := a.findRemote(ctx, cred, loc, name)
+	if err != nil {
+		return 1, err
+	}
+	data, err := a.client.ReadRevision(ctx, cred, entry.Location, rev)
 	if err != nil {
 		return 1, err
 	}

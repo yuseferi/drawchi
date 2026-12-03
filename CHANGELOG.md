@@ -31,6 +31,8 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Added
 
+- **Google Drive in the CLI.** `drawchi --provider gdrive --folder <id>` syncs with Drive
+  using OAuth device sign-in or a short-lived access token.
 - **Fuzz tests** for scene, library, backup, and diagram parsers. Run `make fuzz`.
 - **GitHub walkthrough.** Follow an illustrated guide to save an editable drawing alongside your code.
 - **Try a sample drawing.** Start with a blank canvas or open an editable sample that saves in your browser.

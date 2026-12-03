@@ -214,7 +214,6 @@ make dev        # builds the Wasm engine and starts Vite on http://localhost:517
 
 ## Roadmap
 
-- Shared drives in Google Drive
 - A smaller, faster-loading engine (a fetch-based HTTP layer instead of Go's `net/http`)
 - Dropbox and OneDrive
 - One-click "Sign in with GitHub" (needs a GitHub App and a small token-exchange worker)

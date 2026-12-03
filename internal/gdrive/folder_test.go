@@ -14,6 +14,9 @@ func TestCreateFolder(t *testing.T) {
 		if r.Method != http.MethodPost || r.URL.Path != "/drive/v3/files" {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL)
 		}
+		if r.URL.Query().Get("supportsAllDrives") != "true" {
+			t.Errorf("missing supportsAllDrives: %s", r.URL)
+		}
 		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
 			t.Error(err)
 		}

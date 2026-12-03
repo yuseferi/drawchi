@@ -90,7 +90,7 @@ func (c *Client) WriteSibling(ctx context.Context, cred provider.Credentials, lo
 	loc.Name = strings.TrimSuffix(loc.Name, path.Ext(loc.Name)) + ext
 	q := "name = '" + escapeQuery(loc.Name) + "' and '" + escapeQuery(loc.FolderID) + "' in parents and trashed = false"
 	var found fileList
-	if err := c.jsonRequest(ctx, cred.Token, http.MethodGet, c.apiBase+"/files", url.Values{"q": {q}, "fields": {"files(id,webViewLink)"}}, "", nil, &found); err != nil {
+	if err := c.jsonRequest(ctx, cred.Token, http.MethodGet, c.apiBase+"/files", url.Values{"q": {q}, "fields": {"files(id,webViewLink)"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"}}, "", nil, &found); err != nil {
 		return "", err
 	}
 	var r provider.WriteResult

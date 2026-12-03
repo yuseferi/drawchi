@@ -77,6 +77,29 @@ func TestEnvelopeCacheAndVerifier(t *testing.T) {
 	}
 }
 
+func TestPassphraseEnvelope(t *testing.T) {
+	sealed, err := SealWithPassphrase("correct horse battery", []byte("scene"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, err := OpenWithPassphrase("correct horse battery", sealed)
+	if err != nil || string(opened) != "scene" {
+		t.Fatal(string(opened), err)
+	}
+	if _, err := OpenWithPassphrase("wrong passphrase", sealed); !errors.Is(err, provider.ErrBadPassphrase) {
+		t.Fatal(err)
+	}
+	// The envelope is interchangeable with an unlocked Manager profile.
+	manager := New(session.NewMemoryStore())
+	if _, err := manager.Enable("correct horse battery"); err != nil {
+		t.Fatal(err)
+	}
+	opened, err = manager.Open(sealed)
+	if err != nil || string(opened) != "scene" {
+		t.Fatal(string(opened), err)
+	}
+}
+
 func fmtHex(b []byte) string {
 	const hex = "0123456789abcdef"
 	out := make([]byte, len(b)*2)

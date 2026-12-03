@@ -15,6 +15,7 @@ import (
 
 	"github.com/yuseferi/drawchi/internal/gdrive"
 	"github.com/yuseferi/drawchi/internal/provider"
+	"github.com/yuseferi/drawchi/internal/vault"
 )
 
 func TestGoogleAccessTokenFromEnv(t *testing.T) {
@@ -94,6 +95,7 @@ func TestGoogleTokenCache(t *testing.T) {
 }
 
 type fakeDrive struct {
+	kind  string
 	files map[string][]byte
 	revs  map[string]string
 	next  int
@@ -103,7 +105,12 @@ func newFakeDrive() *fakeDrive {
 	return &fakeDrive{files: map[string][]byte{}, revs: map[string]string{}}
 }
 
-func (f *fakeDrive) Kind() string { return "gdrive" }
+func (f *fakeDrive) Kind() string {
+	if f.kind != "" {
+		return f.kind
+	}
+	return "gdrive"
+}
 
 func (f *fakeDrive) Read(_ context.Context, _ provider.Credentials, loc provider.Location) (provider.File, error) {
 	data, ok := f.files[loc.Name]
@@ -134,7 +141,7 @@ func (f *fakeDrive) List(_ context.Context, _ provider.Credentials, loc provider
 	for name, data := range f.files {
 		entries = append(entries, provider.Entry{
 			Name:     name,
-			Location: provider.Location{Provider: "gdrive", FolderID: loc.FolderID, FileID: "id-" + name, Name: name, Rev: f.revs[name]},
+			Location: provider.Location{Provider: f.Kind(), FolderID: loc.FolderID, FileID: "id-" + name, Name: name, Rev: f.revs[name]},
 			Size:     int64(len(data)),
 		})
 	}
@@ -272,5 +279,136 @@ func TestRunDriveCheck(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "a@example.com") || !strings.Contains(out.String(), "folder") {
 		t.Fatal(out.String())
+	}
+}
+
+func TestLocalNameForRemote(t *testing.T) {
+	if name, encrypted := localNameForRemote("a.excalidraw"); name != "a.excalidraw" || encrypted {
+		t.Fatal(name, encrypted)
+	}
+	if name, encrypted := localNameForRemote("a.excalidraw.enc"); name != "a.excalidraw" || !encrypted {
+		t.Fatal(name, encrypted)
+	}
+	if _, err := remoteFileName("../a.excalidraw"); err == nil {
+		t.Fatal("expected traversal to be rejected")
+	}
+	if _, err := remoteFileName("a.excalidraw.enc"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEncryptedDriveSync(t *testing.T) {
+	const passphrase = "correct horse battery"
+	root := t.TempDir()
+	remote := newFakeDrive()
+	sealed, err := vault.SealWithPassphrase(passphrase, []byte(`{"type":"excalidraw","elements":[1]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote.files["secret.excalidraw.enc"] = sealed
+	remote.revs["secret.excalidraw.enc"] = "v1"
+	loc := provider.Location{Provider: "gdrive", FolderID: "folder"}
+	var out, errOut bytes.Buffer
+	a := &app{client: remote, out: &out, err: &errOut, passphrase: passphrase}
+
+	if code, err := a.pull(context.Background(), provider.Credentials{}, loc, root, false); err != nil || code != 0 {
+		t.Fatalf("pull: code %d, %v", code, err)
+	}
+	local, err := os.ReadFile(filepath.Join(root, "secret.excalidraw"))
+	if err != nil || string(local) != `{"type":"excalidraw","elements":[1]}` {
+		t.Fatalf("%s %v", local, err)
+	}
+	state, err := loadState(root, loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Names["secret.excalidraw"] != "secret.excalidraw.enc" || state.Files["secret.excalidraw"] != "v1" {
+		t.Fatalf("%+v", state)
+	}
+	out.Reset()
+	if code, err := a.status(context.Background(), provider.Credentials{}, loc, root, false); err != nil || code != 0 {
+		t.Fatalf("status: code %d, %v", code, err)
+	}
+	if !strings.Contains(out.String(), "in sync") {
+		t.Fatal(out.String())
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "secret.excalidraw"), []byte(`{"type":"excalidraw","elements":[2]}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if code, err := a.push(context.Background(), provider.Credentials{}, loc, root, nil, false); err != nil || code != 0 {
+		t.Fatalf("push: code %d, %v", code, err)
+	}
+	plain, err := vault.OpenWithPassphrase(passphrase, remote.files["secret.excalidraw.enc"])
+	if err != nil || string(plain) != `{"type":"excalidraw","elements":[2]}` {
+		t.Fatalf("%s %v", plain, err)
+	}
+
+	// A wrong passphrase fails to decrypt on pull.
+	a.passphrase = "wrong passphrase"
+	if code, _ := a.pull(context.Background(), provider.Credentials{}, loc, t.TempDir(), false); code == 0 {
+		t.Fatal("expected a decryption failure")
+	}
+}
+
+func TestEncryptedGithubSync(t *testing.T) {
+	const passphrase = "correct horse battery"
+	root := t.TempDir()
+	remote := newFakeDrive()
+	remote.kind = "github"
+	sealed, err := vault.SealWithPassphrase(passphrase, []byte(`{"type":"excalidraw","elements":[1]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote.files["secret.excalidraw.enc"] = sealed
+	remote.revs["secret.excalidraw.enc"] = "sha-enc"
+	loc := provider.Location{Provider: "github", Owner: "acme", Repo: "diagrams", Branch: "main", Path: "diagrams"}
+	var out, errOut bytes.Buffer
+	a := &app{client: remote, out: &out, err: &errOut, passphrase: passphrase}
+	if code, err := a.pull(context.Background(), provider.Credentials{}, loc, root, false); err != nil || code != 0 {
+		t.Fatalf("pull: code %d, %v", code, err)
+	}
+	state, _ := loadState(root, loc)
+	if state.Names["secret.excalidraw"] != "secret.excalidraw.enc" {
+		t.Fatalf("%+v", state)
+	}
+	if err := os.WriteFile(filepath.Join(root, "secret.excalidraw"), []byte(`{"type":"excalidraw","elements":[2]}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if code, err := a.push(context.Background(), provider.Credentials{}, loc, root, nil, false); err != nil || code != 0 {
+		t.Fatalf("push: code %d, %v", code, err)
+	}
+	plain, err := vault.OpenWithPassphrase(passphrase, remote.files["secret.excalidraw.enc"])
+	if err != nil || string(plain) != `{"type":"excalidraw","elements":[2]}` {
+		t.Fatalf("%s %v", plain, err)
+	}
+}
+
+func TestPushEncryptFlag(t *testing.T) {
+	const passphrase = "correct horse battery"
+	root := t.TempDir()
+	remote := newFakeDrive()
+	loc := provider.Location{Provider: "gdrive", FolderID: "folder"}
+	var out, errOut bytes.Buffer
+	a := &app{client: remote, out: &out, err: &errOut, passphrase: passphrase, encrypt: true}
+	if err := os.WriteFile(filepath.Join(root, "a.excalidraw"), []byte(`{"type":"excalidraw","elements":[]}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if code, err := a.push(context.Background(), provider.Credentials{}, loc, root, nil, false); err != nil || code != 0 {
+		t.Fatalf("push: code %d, %v", code, err)
+	}
+	if _, ok := remote.files["a.excalidraw.enc"]; !ok {
+		t.Fatalf("remote files: %v", remote.files)
+	}
+	if _, ok := remote.files["a.excalidraw"]; ok {
+		t.Fatal("plaintext remote file should not exist")
+	}
+	state, _ := loadState(root, loc)
+	if state.Names["a.excalidraw"] != "a.excalidraw.enc" {
+		t.Fatalf("%+v", state)
+	}
+	plain, err := vault.OpenWithPassphrase(passphrase, remote.files["a.excalidraw.enc"])
+	if err != nil || string(plain) != `{"type":"excalidraw","elements":[]}` {
+		t.Fatalf("%s %v", plain, err)
 	}
 }

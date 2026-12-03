@@ -291,6 +291,35 @@ func (v *Manager) Open(data []byte) ([]byte, error) {
 	}
 	return open(key, e)
 }
+
+// SealWithPassphrase encrypts data with a fresh random salt derived from
+// passphrase, using the same portable envelope as Manager.Seal. It is intended
+// for callers such as the CLI that don't keep an unlocked profile.
+func SealWithPassphrase(passphrase string, data []byte) ([]byte, error) {
+	salt, err := random(16)
+	if err != nil {
+		return nil, err
+	}
+	key, err := Derive(passphrase, salt, Iterations)
+	if err != nil {
+		return nil, err
+	}
+	return seal(key, salt, data)
+}
+
+// OpenWithPassphrase decrypts an envelope produced by SealWithPassphrase or
+// Manager.Seal using passphrase.
+func OpenWithPassphrase(passphrase string, data []byte) ([]byte, error) {
+	e, err := parse(data)
+	if err != nil {
+		return nil, err
+	}
+	key, err := Derive(passphrase, e.KDF.Salt, e.KDF.Iterations)
+	if err != nil {
+		return nil, err
+	}
+	return open(key, e)
+}
 func (v *Manager) SealToken(token string) (string, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()

@@ -31,7 +31,7 @@ export class MockCloud {
   async install(context: BrowserContext) {
     await context.addInitScript(() => {
       const w = window as any;
-      class DocsView { setIncludeFolders() { return this; } setSelectFolderEnabled() { return this; } setMimeTypes() { return this; } }
+      class DocsView { setIncludeFolders() { return this; } setSelectFolderEnabled() { return this; } setMimeTypes() { return this; } setEnableDrives() { return this; } }
       class PickerBuilder {
         callback: (data: unknown) => void = () => {};
         addView() { return this; } setOAuthToken() { return this; } setDeveloperKey() { return this; } setAppId() { return this; }

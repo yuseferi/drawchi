@@ -97,7 +97,7 @@ func (c *Client) Read(ctx context.Context, cred provider.Credentials, loc provid
 		if err != nil {
 			return provider.File{}, err
 		}
-		data, err := c.request(ctx, cred.Token, http.MethodGet, c.apiBase+"/files/"+url.PathEscape(loc.FileID), url.Values{"alt": {"media"}}, "", nil)
+		data, err := c.request(ctx, cred.Token, http.MethodGet, c.apiBase+"/files/"+url.PathEscape(loc.FileID), url.Values{"alt": {"media"}, "supportsAllDrives": {"true"}}, "", nil)
 		if err != nil {
 			return provider.File{}, err
 		}
@@ -113,7 +113,7 @@ func (c *Client) Read(ctx context.Context, cred provider.Credentials, loc provid
 
 func (c *Client) metadata(ctx context.Context, token, id string) (driveFile, error) {
 	var f driveFile
-	err := c.jsonRequest(ctx, token, http.MethodGet, c.apiBase+"/files/"+url.PathEscape(id), url.Values{"fields": {fileFields + ",trashed"}}, "", nil, &f)
+	err := c.jsonRequest(ctx, token, http.MethodGet, c.apiBase+"/files/"+url.PathEscape(id), url.Values{"fields": {fileFields + ",trashed"}, "supportsAllDrives": {"true"}}, "", nil, &f)
 	if err != nil {
 		return f, err
 	}
@@ -138,7 +138,7 @@ func (c *Client) Write(ctx context.Context, cred provider.Credentials, loc provi
 		loc.FolderID = folder
 		q := "name = '" + escapeQuery(loc.Name) + "' and '" + escapeQuery(folder) + "' in parents and trashed = false"
 		var found fileList
-		err := c.jsonRequest(ctx, cred.Token, http.MethodGet, c.apiBase+"/files", url.Values{"q": {q}, "fields": {"files(id,version,modifiedTime,webViewLink)"}}, "", nil, &found)
+		err := c.jsonRequest(ctx, cred.Token, http.MethodGet, c.apiBase+"/files", url.Values{"q": {q}, "fields": {"files(id,version,modifiedTime,webViewLink)"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"}}, "", nil, &found)
 		if err != nil {
 			return provider.WriteResult{}, err
 		}
@@ -201,7 +201,7 @@ func (c *Client) createWithMime(ctx context.Context, token string, loc provider.
 		return provider.WriteResult{}, err
 	}
 	var f driveFile
-	err = c.jsonRequest(ctx, token, http.MethodPost, c.uploadBase+"/files", url.Values{"uploadType": {"multipart"}, "fields": {fileFields}}, "multipart/related; boundary="+w.Boundary(), &body, &f)
+	err = c.jsonRequest(ctx, token, http.MethodPost, c.uploadBase+"/files", url.Values{"uploadType": {"multipart"}, "fields": {fileFields}, "supportsAllDrives": {"true"}}, "multipart/related; boundary="+w.Boundary(), &body, &f)
 	if err != nil {
 		return provider.WriteResult{}, err
 	}
@@ -215,7 +215,7 @@ func (c *Client) uploadMedia(ctx context.Context, token string, loc provider.Loc
 func (c *Client) uploadMediaWithMime(ctx context.Context, token string, loc provider.Location, current driveFile, data []byte, mimeType string) (provider.WriteResult, error) {
 	loc = resolveLocation(loc, current)
 	var f driveFile
-	err := c.jsonRequest(ctx, token, http.MethodPatch, c.uploadBase+"/files/"+url.PathEscape(loc.FileID), url.Values{"uploadType": {"media"}, "fields": {fileFields}}, mimeType, bytes.NewReader(data), &f)
+	err := c.jsonRequest(ctx, token, http.MethodPatch, c.uploadBase+"/files/"+url.PathEscape(loc.FileID), url.Values{"uploadType": {"media"}, "fields": {fileFields}, "supportsAllDrives": {"true"}}, mimeType, bytes.NewReader(data), &f)
 	if err != nil {
 		return provider.WriteResult{}, err
 	}
@@ -228,7 +228,7 @@ func (c *Client) List(ctx context.Context, cred provider.Credentials, folder pro
 	if folder.FolderID != "" {
 		q += " and '" + escapeQuery(folder.FolderID) + "' in parents"
 	}
-	params := url.Values{"q": {q}, "fields": {"nextPageToken,files(id,name,version,size,modifiedTime,webViewLink,parents)"}, "pageSize": {"100"}}
+	params := url.Values{"q": {q}, "fields": {"nextPageToken,files(id,name,version,size,modifiedTime,webViewLink,parents)"}, "pageSize": {"100"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"}}
 	entries := make([]provider.Entry, 0)
 	for page := 0; page < maxListPages; page++ {
 		var result fileList
@@ -295,7 +295,7 @@ func (c *Client) CreateFolder(ctx context.Context, cred provider.Credentials, na
 		ID   string `json:"id"`
 		Name string `json:"name"`
 	}
-	if err = c.jsonRequest(ctx, cred.Token, http.MethodPost, c.apiBase+"/files", url.Values{"fields": {"id,name"}}, "application/json", bytes.NewReader(meta), &f); err != nil {
+	if err = c.jsonRequest(ctx, cred.Token, http.MethodPost, c.apiBase+"/files", url.Values{"fields": {"id,name"}, "supportsAllDrives": {"true"}}, "application/json", bytes.NewReader(meta), &f); err != nil {
 		return "", "", err
 	}
 	if f.ID == "" {

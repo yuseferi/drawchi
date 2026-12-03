@@ -53,6 +53,8 @@ export async function pickGoogle(mode: 'folder' | 'file', accountId: string): Pr
   if (!token || token.expiresAt <= Date.now()) { tokens.delete(accountId); throw Object.assign(new Error('Reconnect Google Drive before opening the picker.'), { accountId, code: 'auth_required' }); }
   const picker = (window as unknown as GoogleWindow).google.picker;
   const view = new picker.DocsView(mode === 'folder' ? picker.ViewId.FOLDERS : picker.ViewId.DOCS);
+  // Show shared drives as well as My Drive in the picker.
+  view.setEnableDrives(true);
   if (mode === 'folder') view.setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder');
   else view.setIncludeFolders(true);
   return new Promise((resolve, reject) => {

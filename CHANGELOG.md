@@ -31,6 +31,8 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Added
 
+- **Shared drives in Google Drive.** Pick folders and files from shared drives; sync,
+  history, previews, and folder creation work there too.
 - **Google Drive in the CLI.** `drawchi --provider gdrive --folder <id>` syncs with Drive
   using OAuth device sign-in or a short-lived access token.
 - **Encrypted drawings in the CLI.** Pull/decrypt and push/encrypt `.excalidraw.enc` files

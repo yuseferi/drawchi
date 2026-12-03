@@ -329,3 +329,37 @@ type failingTransport struct{}
 func (failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, errors.New("connection failed")
 }
+
+func TestSharedDriveSupport(t *testing.T) {
+	var listChecked, readChecked, mediaChecked bool
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("supportsAllDrives") != "true" {
+			t.Errorf("%s %s missing supportsAllDrives", r.Method, r.URL)
+		}
+		switch {
+		case r.URL.Path == "/drive/v3/files" && r.Method == http.MethodGet:
+			listChecked = true
+			if r.URL.Query().Get("includeItemsFromAllDrives") != "true" {
+				t.Errorf("list missing includeItemsFromAllDrives: %s", r.URL)
+			}
+			respond(t, w, map[string]any{"files": []any{}})
+		case r.URL.Path == "/drive/v3/files/file-id" && r.URL.Query().Get("alt") == "media":
+			mediaChecked = true
+			io.WriteString(w, "data")
+		case r.URL.Path == "/drive/v3/files/file-id":
+			readChecked = true
+			respond(t, w, map[string]any{"id": "file-id", "name": "a.excalidraw", "version": "1", "parents": []string{"folder"}})
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+	})
+	if _, err := c.List(ctx, cred, provider.Location{FolderID: "folder"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Read(ctx, cred, provider.Location{FileID: "file-id"}); err != nil {
+		t.Fatal(err)
+	}
+	if !listChecked || !readChecked || !mediaChecked {
+		t.Fatalf("list=%v read=%v media=%v", listChecked, readChecked, mediaChecked)
+	}
+}

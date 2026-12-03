@@ -38,6 +38,13 @@ With **Encryption** turned on in Storage settings:
   ciphertext: no previews, diffs, or readable content.
 - There is no recovery. A forgotten passphrase makes encrypted files unreadable.
 
+## Read-only share links
+
+A read-only link contains the drawing itself, compressed into the URL fragment (the part
+after `#`). Fragments are never sent to the host serving drawchi, so the snapshot is not
+uploaded anywhere. Anyone who has the link can decode and view it, and can save a copy into
+their own browser. Treat a link as sensitive when the drawing is.
+
 ## Backups
 
 **Back up everything** downloads a `.zip` to your computer: your drawings, tags, locations,

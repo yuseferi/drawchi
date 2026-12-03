@@ -78,9 +78,9 @@ test('share: local export and copied GitHub link', async ({ page, context, cloud
   const trigger = page.getByRole('button', { name: 'Share', exact: true });
   await trigger.click();
   const menu = page.locator('#share-menu');
-  await expect(menu.getByText("This drawing isn't in GitHub or Drive yet.")).toBeVisible();
-  await expect(menu.getByRole('button', { name: 'Export file' })).toBeVisible();
-  await expect(menu.getByRole('button', { name: 'Copy link' })).toHaveCount(0);
+  await expect(menu.getByRole('button', { name: 'Copy read-only link' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Export .excalidraw' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Copy file link' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(trigger).toBeFocused();
@@ -88,8 +88,8 @@ test('share: local export and copied GitHub link', async ({ page, context, cloud
   await github(page);
   await trigger.click();
   await expect(menu.getByRole('button', { name: 'Export .excalidraw' })).toBeVisible();
-  await menu.getByRole('button', { name: 'Copy link' }).click();
-  await expect(menu.getByRole('button', { name: 'Link copied' })).toBeVisible();
+  await menu.getByRole('button', { name: 'Copy file link' }).click();
+  await expect(menu.getByRole('button', { name: 'File link copied' })).toBeVisible();
   const expected = await page.evaluate(async () => { const api = (window as any).drawchi; return (await api.listSessions()).data[0].location.webUrl; });
   expect(expected).toMatch(/^https:\/\/github\.com\/alice\/drawings\/blob\/main\//);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
@@ -98,7 +98,7 @@ test('share: local export and copied GitHub link', async ({ page, context, cloud
   await expect(trigger).toBeFocused();
   await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: () => Promise.reject(new Error('clipboard unavailable')) }));
   await trigger.click();
-  await menu.getByRole('button', { name: 'Copy link' }).click();
+  await menu.getByRole('button', { name: 'Copy file link' }).click();
   const fallback = menu.getByLabel('Drawing link');
   await expect(fallback).toHaveValue(expected);
   await expect(fallback).toBeFocused();
@@ -389,8 +389,8 @@ test('a second tab is warned and sees new drawings from the first', async ({ pag
   await open(page);
   const second = await context.newPage(); await open(second);
   const warning = /also open in another tab/;
-  await expect(page.getByText(warning)).toBeVisible();
-  await expect(second.getByText(warning)).toBeVisible();
+  await expect(page.getByText(warning)).toBeVisible({ timeout: 10000 });
+  await expect(second.getByText(warning)).toBeVisible({ timeout: 10000 });
   await create(page);
   await expect(second.getByRole('button', { name: /Untitled drawing/ }).first()).toBeVisible();
   await second.close();

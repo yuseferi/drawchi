@@ -111,7 +111,7 @@ test('mobile GitHub saving exposes sync and history', async ({ page, cloud }) =>
   await noOverlap(remoteActions);
   await page.getByRole('button', { name: 'Share', exact: true }).click();
   await inViewport(page.locator('.share-menu'), page);
-  await expect(page.getByRole('button', { name: 'Copy link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy file link' })).toBeVisible();
   await page.getByRole('button', { name: 'More actions' }).click();
   for (const name of ['Pull latest', 'History']) {
     const action = page.getByRole('button', { name, exact: true });
@@ -159,7 +159,7 @@ test.describe('touch input', () => {
     await page.getByRole('button', { name: 'Share', exact: true }).tap();
     await expect(page.locator('.more-menu')).toHaveCount(0);
     await inViewport(page.locator('.share-menu'), page);
-    await expect(page.getByRole('button', { name: 'Export file' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Export .excalidraw' })).toBeVisible();
     expect(cloud.puts).toBe(0);
   });
 });

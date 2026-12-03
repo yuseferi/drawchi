@@ -44,6 +44,23 @@ Choose it with `--provider gdrive` and a folder:
 | `--folder id` | `root` (the folder ID from the Drive URL) |
 | `--token token` | A short-lived Google access token, for CI |
 
+### Encrypted drawings
+
+The CLI can sync the same `.excalidraw.enc` files as the web app. Local files stay
+plaintext `.excalidraw`; the encrypted form is used only on the remote.
+
+- **Push encrypted:** add `--encrypt` to encrypt every file in that push. The remote name
+  becomes `<name>.excalidraw.enc`.
+- **Keep encrypted:** once a local file is linked to an encrypted remote file, later pushes
+  stay encrypted automatically.
+- **Pull/restore:** encrypted remote files are decrypted into the local `.excalidraw` name.
+- **Passphrase:** pass `--passphrase` or set `DRAWCHI_PASSPHRASE`. Encryption requires at
+  least 10 characters, matching the web vault. A wrong passphrase fails without writing
+  anything.
+
+The passphrase is never stored. Local state records which remote name belongs to each local
+file, so encrypted and plaintext drawings can coexist in one folder.
+
 For interactive use, drawchi signs in with Google's **device flow** the first time:
 
 1. Create an OAuth client of type **TVs and Limited Input devices** in the
@@ -130,10 +147,15 @@ drawchi --provider gdrive --folder 1AbCdEfGhIjKlMnOp push
 
 # In CI, use a short-lived Drive access token
 DRAWCHI_GOOGLE_TOKEN="$GOOGLE_ACCESS_TOKEN" drawchi --provider gdrive --folder 1AbCdEfGhIjKlMnOp status
+
+# Encrypt a drawing for the remote; later pushes stay encrypted
+DRAWCHI_PASSPHRASE='correct horse battery' drawchi --repo acme/architecture push --encrypt
+DRAWCHI_PASSPHRASE='correct horse battery' drawchi --repo acme/architecture pull
 ```
 
 ## Limits
 
 - One flat remote folder per local folder; subfolders aren't synced.
-- Encrypted drawings (`.excalidraw.enc`) aren't supported by the CLI yet.
+- Encrypted drawings use the same passphrase as the web vault. A forgotten passphrase can't
+  be recovered.
 - Drive listings show at most 500 files, and GitHub repository/branch pickers at most 300.

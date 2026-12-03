@@ -12,8 +12,10 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/yuseferi/drawchi/internal/provider"
+	"github.com/yuseferi/drawchi/internal/vault"
 )
 
 type state struct {
@@ -25,6 +27,7 @@ type state struct {
 	FolderID string            `json:"folderId,omitempty"`
 	Files    map[string]string `json:"files"`
 	Local    map[string]string `json:"local,omitempty"`
+	Names    map[string]string `json:"names,omitempty"`
 }
 
 // State is the CLI's on-disk sync state, shared with the MCP backend.
@@ -38,7 +41,7 @@ func loadState(root string, loc provider.Location) (state, error) {
 	if providerName == "" {
 		providerName = "github"
 	}
-	s := state{Provider: providerName, Owner: loc.Owner, Repo: loc.Repo, Branch: loc.Branch, Dir: loc.Path, FolderID: loc.FolderID, Files: map[string]string{}, Local: map[string]string{}}
+	s := state{Provider: providerName, Owner: loc.Owner, Repo: loc.Repo, Branch: loc.Branch, Dir: loc.Path, FolderID: loc.FolderID, Files: map[string]string{}, Local: map[string]string{}, Names: map[string]string{}}
 	dir := filepath.Join(root, ".drawchi")
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		// Read the old state only when the new state directory doesn't exist.
@@ -76,6 +79,9 @@ func loadState(root string, loc provider.Location) (state, error) {
 	if loaded.Local == nil {
 		loaded.Local = map[string]string{}
 	}
+	if loaded.Names == nil {
+		loaded.Names = map[string]string{}
+	}
 	for name, sha := range loaded.Files {
 		if !validStatePath(name) || sha == "" {
 			return s, errors.New("invalid state file entry")
@@ -86,7 +92,32 @@ func loadState(root string, loc provider.Location) (state, error) {
 			return s, errors.New("invalid state file entry")
 		}
 	}
+	for local, remote := range loaded.Names {
+		if !validStatePath(local) || !validRemoteStatePath(remote) {
+			return s, errors.New("invalid state file entry")
+		}
+	}
 	return loaded, nil
+}
+
+func validRemoteStatePath(name string) bool {
+	if name == "" || strings.ContainsAny(name, "\\\x00") || strings.HasPrefix(name, "/") {
+		return false
+	}
+	for _, p := range strings.Split(name, "/") {
+		if p == "" || p == "." || p == ".." {
+			return false
+		}
+	}
+	return strings.HasSuffix(name, ".excalidraw") || strings.HasSuffix(name, ".excalidraw.enc")
+}
+
+// localNameForRemote maps a remote drawing name to the plaintext local name.
+func localNameForRemote(name string) (string, bool) {
+	if strings.HasSuffix(name, ".excalidraw.enc") {
+		return strings.TrimSuffix(name, ".enc"), true
+	}
+	return name, false
 }
 
 func validStatePath(name string) bool {
@@ -193,10 +224,7 @@ func remoteEntries(ctx context.Context, a *app, cred provider.Credentials, loc p
 	}
 	out := make(map[string]provider.Entry, len(entries))
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name, ".excalidraw.enc") {
-			continue // encrypted drawings aren't supported by the CLI yet
-		}
-		if _, err := fileName(e.Name); err != nil {
+		if _, err := remoteFileName(e.Name); err != nil {
 			return nil, err
 		}
 		if e.Location.Rev == "" {
@@ -251,11 +279,19 @@ func (a *app) status(ctx context.Context, cred provider.Credentials, loc provide
 	if err != nil {
 		return 1, err
 	}
+	remoteByLocal := map[string]string{}
+	for remoteName := range remote {
+		localName, _ := localNameForRemote(remoteName)
+		if other, exists := remoteByLocal[localName]; exists {
+			return 1, fmt.Errorf("remote files %s and %s both map to %s", other, remoteName, localName)
+		}
+		remoteByLocal[localName] = remoteName
+	}
 	all := map[string]bool{}
 	for _, n := range names {
 		all[n] = true
 	}
-	for n := range remote {
+	for n := range remoteByLocal {
 		all[n] = true
 	}
 	for n := range s.Files {
@@ -279,7 +315,14 @@ func (a *app) status(ctx context.Context, cred provider.Credentials, loc provide
 		if exists {
 			local = localHash(s.Provider, data)
 		}
-		base, rem := s.Files[n], remote[n].Location.Rev
+		remoteName := n
+		if mapped := remoteByLocal[n]; mapped != "" {
+			remoteName = mapped
+		}
+		if mapped := s.Names[n]; mapped != "" {
+			remoteName = mapped
+		}
+		base, rem := s.Files[n], remote[remoteName].Location.Rev
 		baseLocal := s.Local[n]
 		if baseLocal == "" && s.Provider != "gdrive" {
 			baseLocal = base // state written before local hashes were tracked
@@ -287,7 +330,7 @@ func (a *app) status(ctx context.Context, cred provider.Credentials, loc provide
 		stateName := "in sync"
 		localChanged, remoteChanged := local != baseLocal, rem != base
 		switch {
-		case s.Provider != "gdrive" && local == rem && local != "":
+		case s.Provider != "gdrive" && remoteName == n && local == rem && local != "":
 			stateName = "in sync"
 		case !localChanged && !remoteChanged:
 			stateName = "in sync"
@@ -318,11 +361,22 @@ func (a *app) pull(ctx context.Context, cred provider.Credentials, loc provider.
 	if err != nil {
 		return 1, err
 	}
-	names := make([]string, 0, len(remote))
-	for n := range remote {
-		names = append(names, n)
+	type target struct {
+		remoteName string
+		localName  string
+		encrypted  bool
 	}
-	sort.Strings(names)
+	targets := make([]target, 0, len(remote))
+	seen := map[string]string{}
+	for remoteName := range remote {
+		localName, encrypted := localNameForRemote(remoteName)
+		if other, exists := seen[localName]; exists {
+			return 1, fmt.Errorf("remote files %s and %s both map to %s", other, remoteName, localName)
+		}
+		seen[localName] = remoteName
+		targets = append(targets, target{remoteName, localName, encrypted})
+	}
+	sort.Slice(targets, func(i, j int) bool { return targets[i].localName < targets[j].localName })
 	baseLocal := func(name string) string {
 		if v := s.Local[name]; v != "" {
 			return v
@@ -333,8 +387,8 @@ func (a *app) pull(ctx context.Context, cred provider.Credentials, loc provider.
 		return ""
 	}
 	conflicts := false
-	for _, n := range names {
-		data, exists, err := localData(root, n)
+	for _, t := range targets {
+		data, exists, err := localData(root, t.localName)
 		if err != nil {
 			return 1, err
 		}
@@ -342,13 +396,13 @@ func (a *app) pull(ctx context.Context, cred provider.Credentials, loc provider.
 			continue
 		}
 		local := localHash(s.Provider, data)
-		if s.Provider == "gdrive" {
-			if local != baseLocal(n) {
-				fmt.Fprintf(a.err, "conflict: locally modified %s\n", n)
+		if t.encrypted || s.Provider == "gdrive" {
+			if local != baseLocal(t.localName) {
+				fmt.Fprintf(a.err, "conflict: locally modified %s\n", t.localName)
 				conflicts = true
 			}
-		} else if local != baseLocal(n) && local != remote[n].Location.Rev {
-			fmt.Fprintf(a.err, "conflict: locally modified %s\n", n)
+		} else if local != baseLocal(t.localName) && local != remote[t.remoteName].Location.Rev {
+			fmt.Fprintf(a.err, "conflict: locally modified %s\n", t.localName)
 			conflicts = true
 		}
 	}
@@ -356,20 +410,31 @@ func (a *app) pull(ctx context.Context, cred provider.Credentials, loc provider.
 		return 3, nil
 	}
 	type pulledFile struct {
-		name  string
-		data  []byte
-		rev   string
-		local string
+		localName  string
+		remoteName string
+		data       []byte
+		rev        string
+		local      string
 	}
-	batch := make([]pulledFile, 0, len(names))
-	for _, n := range names {
-		entry := remote[n]
+	batch := make([]pulledFile, 0, len(targets))
+	for _, t := range targets {
+		entry := remote[t.remoteName]
+		if t.encrypted && a.passphrase == "" {
+			return 1, fmt.Errorf("%s is encrypted; use --passphrase or DRAWCHI_PASSPHRASE", t.remoteName)
+		}
 		f, err := a.client.Read(ctx, cred, entry.Location)
 		if err != nil {
 			return 1, err
 		}
+		plain := f.Data
+		if t.encrypted {
+			plain, err = vault.OpenWithPassphrase(a.passphrase, f.Data)
+			if err != nil {
+				return 1, fmt.Errorf("%s: %w", t.remoteName, err)
+			}
+		}
 		// If the remote changed after preflight, re-check before replacing local data.
-		data, exists, err := localData(root, n)
+		data, exists, err := localData(root, t.localName)
 		if err != nil {
 			return 1, err
 		}
@@ -377,31 +442,36 @@ func (a *app) pull(ctx context.Context, cred provider.Credentials, loc provider.
 		if exists {
 			local = localHash(s.Provider, data)
 		}
-		remoteHash := localHash(s.Provider, f.Data)
-		if exists && !force && local != baseLocal(n) && local != remoteHash {
-			fmt.Fprintf(a.err, "conflict: locally modified %s\n", n)
+		remoteHash := localHash(s.Provider, plain)
+		if exists && !force && local != baseLocal(t.localName) && local != remoteHash {
+			fmt.Fprintf(a.err, "conflict: locally modified %s\n", t.localName)
 			return 3, nil
 		}
 		if f.Location.Rev == "" {
-			return 1, fmt.Errorf("remote file %s has no revision", n)
+			return 1, fmt.Errorf("remote file %s has no revision", t.remoteName)
 		}
-		if s.Provider != "gdrive" && blobSHA(f.Data) != f.Location.Rev {
-			return 1, fmt.Errorf("remote content sha mismatch for %s", n)
+		if !t.encrypted && s.Provider != "gdrive" && blobSHA(f.Data) != f.Location.Rev {
+			return 1, fmt.Errorf("remote content sha mismatch for %s", t.remoteName)
 		}
-		batch = append(batch, pulledFile{n, f.Data, f.Location.Rev, remoteHash})
+		batch = append(batch, pulledFile{t.localName, t.remoteName, plain, f.Location.Rev, remoteHash})
 	}
 	// Every read succeeded before anything is written, so a network failure can't
 	// leave the directory half-updated.
 	for _, item := range batch {
-		if err := writeLocal(root, item.name, item.data); err != nil {
+		if err := writeLocal(root, item.localName, item.data); err != nil {
 			return 1, err
 		}
-		s.Files[item.name] = item.rev
-		s.Local[item.name] = item.local
+		s.Files[item.localName] = item.rev
+		s.Local[item.localName] = item.local
+		if item.remoteName != item.localName {
+			s.Names[item.localName] = item.remoteName
+		} else {
+			delete(s.Names, item.localName)
+		}
 		if err := saveState(root, s); err != nil {
 			return 1, err
 		}
-		fmt.Fprintf(a.out, "pulled %s\n", item.name)
+		fmt.Fprintf(a.out, "pulled %s\n", item.localName)
 	}
 	return 0, nil
 }
@@ -460,11 +530,22 @@ func (a *app) push(ctx context.Context, cred provider.Credentials, loc provider.
 		}
 		return ""
 	}
+	remoteName := func(local string) string {
+		if a.encrypt {
+			return local + ".enc"
+		}
+		if name := s.Names[local]; name != "" {
+			return name
+		}
+		return local
+	}
 	conflicts := false
 	for n, data := range dataByName {
-		base, rem := s.Files[n], remote[n].Location.Rev
+		rn := remoteName(n)
+		base, rem := s.Files[n], remote[rn].Location.Rev
 		local := localHash(s.Provider, data)
-		if s.Provider != "gdrive" && local == rem && rem != "" {
+		encrypted := strings.HasSuffix(rn, ".excalidraw.enc")
+		if !encrypted && s.Provider != "gdrive" && local == rem && rem != "" {
 			continue
 		}
 		if local == baseLocal(n) {
@@ -484,9 +565,11 @@ func (a *app) push(ctx context.Context, cred provider.Credentials, loc provider.
 			continue
 		}
 		delete(dataByName, n)
-		base, rem := s.Files[n], remote[n].Location.Rev
+		rn := remoteName(n)
+		encrypted := strings.HasSuffix(rn, ".excalidraw.enc")
+		base, rem := s.Files[n], remote[rn].Location.Rev
 		local := localHash(s.Provider, data)
-		if s.Provider != "gdrive" && local == rem && rem != "" {
+		if !encrypted && s.Provider != "gdrive" && local == rem && rem != "" {
 			if base != rem {
 				s.Files[n] = rem
 				if err := saveState(root, s); err != nil {
@@ -498,11 +581,24 @@ func (a *app) push(ctx context.Context, cred provider.Credentials, loc provider.
 		if local == baseLocal(n) && (!force || rem == base) {
 			continue
 		}
-		target := newRemoteLocation(loc, n)
-		if entry, ok := remote[n]; ok {
+		payload := data
+		if encrypted {
+			if a.passphrase == "" {
+				return 1, fmt.Errorf("%s is encrypted; use --passphrase or DRAWCHI_PASSPHRASE", rn)
+			}
+			if utf8.RuneCountInString(a.passphrase) < 10 {
+				return 1, fmt.Errorf("passphrase must have at least 10 characters")
+			}
+			payload, err = vault.SealWithPassphrase(a.passphrase, data)
+			if err != nil {
+				return 1, err
+			}
+		}
+		target := newRemoteLocation(loc, rn)
+		if entry, ok := remote[rn]; ok {
 			target = entry.Location
 		}
-		result, err := a.client.Write(ctx, cred, target, data, base, force, "chore(diagram): update "+n+" via drawchi CLI")
+		result, err := a.client.Write(ctx, cred, target, payload, base, force, "chore(diagram): update "+rn+" via drawchi CLI")
 		if err != nil {
 			var conflict *provider.ConflictError
 			if errors.As(err, &conflict) {
@@ -512,6 +608,11 @@ func (a *app) push(ctx context.Context, cred provider.Credentials, loc provider.
 		}
 		s.Files[n] = result.Location.Rev
 		s.Local[n] = local
+		if rn != n {
+			s.Names[n] = rn
+		} else {
+			delete(s.Names, n)
+		}
 		if err := saveState(root, s); err != nil {
 			return 1, err
 		}

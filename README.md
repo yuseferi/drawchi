@@ -58,6 +58,13 @@ the team's Drive folder. Quick ideas can stay right in your browser.
 A step-by-step **Save to…** wizard connects your account and lets you pick the repo, branch,
 and folder from lists.
 
+### Share a read-only snapshot
+
+- **Copy a read-only link** to any drawing, even one that only lives in your browser. The
+  drawing is compressed into the link itself (the URL fragment), so no server stores it.
+- Anyone with the link can open a read-only snapshot and **save a copy** to edit in their own
+  workspace. Links can get long for image-heavy drawings; export a file instead when they do.
+
 ### Never lose a version
 
 - **Conflict-safe sync.** drawchi never overwrites a newer version from a teammate or

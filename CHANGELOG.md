@@ -34,6 +34,9 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Added
 
+- **Read-only board links.** Copy a link that opens a read-only snapshot of any drawing,
+  including browser-only ones. The scene is compressed into the URL fragment, and viewers
+  can save a copy to edit.
 - **Shared drives in Google Drive.** Pick folders and files from shared drives; sync,
   history, previews, and folder creation work there too.
 - **Google Drive in the CLI.** `drawchi --provider gdrive --folder <id>` syncs with Drive

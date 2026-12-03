@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"github.com/yuseferi/drawchi/internal/provider"
 )
 
@@ -47,37 +47,37 @@ func permissionText(header string) string {
 	return strings.Join(permissions, "; ")
 }
 
-func friendlyError(cfg config, endpoint string, status int, message string, headers http.Header) error {
+func friendlyError(cfg config, endpoint string, status int, message string, headers httpclient.Header) error {
 	lower := strings.ToLower(message)
 	var text string
 	switch {
 	case status == 0:
 		text = "Couldn't reach api.github.com — check your connection or extensions blocking it"
-	case status == http.StatusUnauthorized:
+	case status == httpclient.StatusUnauthorized:
 		text = "Token is invalid, expired, or revoked — create or update your token"
-	case status == http.StatusTooManyRequests || status == http.StatusForbidden && (headers.Get("X-RateLimit-Remaining") == "0" || strings.Contains(lower, "rate limit")):
+	case status == httpclient.StatusTooManyRequests || status == httpclient.StatusForbidden && (headers.Get("X-RateLimit-Remaining") == "0" || strings.Contains(lower, "rate limit")):
 		text = "GitHub rate limit exceeded"
 		if seconds, err := strconv.ParseInt(headers.Get("X-RateLimit-Reset"), 10, 64); err == nil && seconds > 0 {
 			text += "; resets at " + time.Unix(seconds, 0).UTC().Format(time.RFC3339)
 		} else {
 			text += "; try again after the rate limit resets"
 		}
-	case status == http.StatusForbidden && (strings.Contains(lower, "resource not accessible by personal access token") || headers.Get("X-Accepted-GitHub-Permissions") != ""):
+	case status == httpclient.StatusForbidden && (strings.Contains(lower, "resource not accessible by personal access token") || headers.Get("X-Accepted-GitHub-Permissions") != ""):
 		text = "Token lacks a required permission — edit its repository permissions"
 		if p := permissionText(headers.Get("X-Accepted-GitHub-Permissions")); p != "" {
 			text += "; needs " + p
 		}
-	case status == http.StatusNotFound && (strings.Contains(lower, "no commit found for the ref") || strings.Contains(lower, "branch not found")):
+	case status == httpclient.StatusNotFound && (strings.Contains(lower, "no commit found for the ref") || strings.Contains(lower, "branch not found")):
 		text = fmt.Sprintf("Branch %s doesn't exist — check the branch name", cfg.Branch)
-	case status == http.StatusNotFound && strings.SplitN(endpoint, "?", 2)[0] == repoPath(cfg):
+	case status == httpclient.StatusNotFound && strings.SplitN(endpoint, "?", 2)[0] == repoPath(cfg):
 		text = "Repository not found or this token can't see it — for fine-grained tokens, add it under Repository access; tokens limited to selected repos don't include repos created later"
-	case status == http.StatusNotFound:
+	case status == httpclient.StatusNotFound:
 		text = "GitHub resource not found (404) — check the repository, branch, and path"
-	case status == http.StatusConflict && strings.Contains(lower, "empty"):
+	case status == httpclient.StatusConflict && strings.Contains(lower, "empty"):
 		text = "Repository is empty — push a file to create its first commit"
-	case status == http.StatusConflict:
+	case status == httpclient.StatusConflict:
 		text = "GitHub reported a conflict — refresh the file and retry"
-	case status == http.StatusUnprocessableEntity:
+	case status == httpclient.StatusUnprocessableEntity:
 		text = "GitHub rejected the request (422) — check the branch, file, and repository settings"
 	default:
 		text = fmt.Sprintf("GitHub request failed (%d) — check access and try again", status)
@@ -89,13 +89,13 @@ func friendlyError(cfg config, endpoint string, status int, message string, head
 	switch {
 	case status == 0:
 		cause = provider.ErrNetwork
-	case status == http.StatusUnauthorized:
+	case status == httpclient.StatusUnauthorized:
 		cause = provider.ErrAuthRequired
-	case status == http.StatusTooManyRequests || status == http.StatusForbidden && (headers.Get("X-RateLimit-Remaining") == "0" || strings.Contains(lower, "rate limit")):
+	case status == httpclient.StatusTooManyRequests || status == httpclient.StatusForbidden && (headers.Get("X-RateLimit-Remaining") == "0" || strings.Contains(lower, "rate limit")):
 		cause = provider.ErrRateLimited
-	case status == http.StatusForbidden:
+	case status == httpclient.StatusForbidden:
 		cause = provider.ErrForbidden
-	case status == http.StatusNotFound:
+	case status == httpclient.StatusNotFound:
 		cause = provider.ErrNotFound
 	}
 	return &apiError{status: status, message: message, text: text, cause: cause}
@@ -103,7 +103,7 @@ func friendlyError(cfg config, endpoint string, status int, message string, head
 
 func isBranchError(err error) bool {
 	var e *apiError
-	if !errors.As(err, &e) || e.status != http.StatusNotFound {
+	if !errors.As(err, &e) || e.status != httpclient.StatusNotFound {
 		return false
 	}
 	msg := strings.ToLower(e.message)
@@ -112,7 +112,7 @@ func isBranchError(err error) bool {
 
 func isEmptyRepo(err error) bool {
 	var e *apiError
-	return errors.As(err, &e) && (e.status == http.StatusConflict || e.status == http.StatusNotFound) && strings.Contains(strings.ToLower(e.message), "empty")
+	return errors.As(err, &e) && (e.status == httpclient.StatusConflict || e.status == httpclient.StatusNotFound) && strings.Contains(strings.ToLower(e.message), "empty")
 }
 
 type repository struct {
@@ -123,7 +123,7 @@ type repository struct {
 
 func (c *Client) getRepository(ctx context.Context, cfg config) (repository, error) {
 	var repo repository
-	_, err := c.request(ctx, cfg, http.MethodGet, repoPath(cfg), nil, &repo)
+	_, err := c.request(ctx, cfg, httpclient.MethodGet, repoPath(cfg), nil, &repo)
 	return repo, err
 }
 
@@ -194,7 +194,7 @@ func (c *Client) Check(ctx context.Context, token, owner, repoName, branch strin
 	var user struct {
 		Login string `json:"login"`
 	}
-	if _, err := c.request(ctx, cfg, http.MethodGet, "/user", nil, &user); err != nil {
+	if _, err := c.request(ctx, cfg, httpclient.MethodGet, "/user", nil, &user); err != nil {
 		fail(0, "Could not authenticate token", err.Error())
 		report.TokenRejected = errors.Is(err, provider.ErrAuthRequired)
 		return report, nil
@@ -229,14 +229,14 @@ func (c *Client) Check(ctx context.Context, token, owner, repoName, branch strin
 		fail(2, "Could not determine the default branch", "Specify a branch or check the repository settings")
 		return report, nil
 	}
-	status, branchErr := c.request(ctx, cfg, http.MethodGet, repoPath(cfg)+"/branches/"+url.PathEscape(checkedBranch), nil, nil)
+	status, branchErr := c.request(ctx, cfg, httpclient.MethodGet, repoPath(cfg)+"/branches/"+url.PathEscape(checkedBranch), nil, nil)
 	if branchErr != nil {
-		if status != http.StatusNotFound {
+		if status != httpclient.StatusNotFound {
 			fail(2, "Could not check branch "+checkedBranch, branchErr.Error())
 			return report, nil
 		}
-		status, commitsErr := c.request(ctx, cfg, http.MethodGet, repoPath(cfg)+"/commits?per_page=1", nil, nil)
-		if status == http.StatusConflict {
+		status, commitsErr := c.request(ctx, cfg, httpclient.MethodGet, repoPath(cfg)+"/commits?per_page=1", nil, nil)
+		if status == httpclient.StatusConflict {
 			report.EmptyRepo = true
 			report.Checks[2] = ConnectionCheck{ID: "branch", Status: "warn", Message: "Repository is empty; first push will create " + checkedBranch}
 			report.Checks[3] = ConnectionCheck{ID: "write", Status: "skip", Message: "Verified on first push"}
@@ -255,9 +255,9 @@ func (c *Client) Check(ctx context.Context, token, owner, repoName, branch strin
 		return report, nil
 	}
 	pass(2, "Branch "+checkedBranch+" exists")
-	status, writeErr := c.request(ctx, cfg, http.MethodPost, repoPath(cfg)+"/git/blobs", map[string]string{"content": "drawchi connection check", "encoding": "utf-8"}, nil)
+	status, writeErr := c.request(ctx, cfg, httpclient.MethodPost, repoPath(cfg)+"/git/blobs", map[string]string{"content": "drawchi connection check", "encoding": "utf-8"}, nil)
 	if writeErr != nil {
-		if status == http.StatusForbidden {
+		if status == httpclient.StatusForbidden {
 			var apiErr *apiError
 			if errors.As(writeErr, &apiErr) && !strings.Contains(strings.ToLower(apiErr.text), "rate limit") {
 				fail(3, "Token is read-only for this repo", "Edit the token: Repository permissions → Contents: Read and write; "+writeErr.Error())
@@ -267,7 +267,7 @@ func (c *Client) Check(ctx context.Context, token, owner, repoName, branch strin
 		fail(3, "Could not verify write access", writeErr.Error())
 		return report, nil
 	}
-	if status != http.StatusCreated {
+	if status != httpclient.StatusCreated {
 		fail(3, "Could not verify write access", "GitHub did not create the test blob; check repository permissions")
 		return report, nil
 	}

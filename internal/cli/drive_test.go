@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yuseferi/drawchi/internal/gdrive"
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"github.com/yuseferi/drawchi/internal/provider"
 	"github.com/yuseferi/drawchi/internal/vault"
 )
@@ -273,7 +274,7 @@ func TestRunDriveCheck(t *testing.T) {
 	}))
 	defer srv.Close()
 	var out, errOut bytes.Buffer
-	a := &app{gdrive: gdrive.New(srv.URL, srv.URL, srv.Client()), out: &out, err: &errOut}
+	a := &app{gdrive: gdrive.New(srv.URL, srv.URL, httpclient.NewWithHTTP(srv.Client())), out: &out, err: &errOut}
 	if code := a.runDrive(context.Background(), options{token: "token", folder: "folder"}, "check", nil); code != 0 {
 		t.Fatalf("code %d: %s", code, errOut.String())
 	}

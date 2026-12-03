@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/yuseferi/drawchi/internal/github"
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"github.com/yuseferi/drawchi/internal/provider"
 )
 
@@ -86,7 +87,7 @@ func TestGitHubBackendMCP(t *testing.T) {
 	}))
 	defer server.Close()
 	ctx := context.Background()
-	b, err := newGitHubBackend(ctx, github.New(server.URL, server.Client()), provider.Credentials{Token: "test-token"}, provider.Location{Provider: "github", Owner: "acme", Repo: "drawings", Path: "diagrams"}, t.TempDir())
+	b, err := newGitHubBackend(ctx, github.New(server.URL, httpclient.NewWithHTTP(server.Client())), provider.Credentials{Token: "test-token"}, provider.Location{Provider: "github", Owner: "acme", Repo: "drawings", Path: "diagrams"}, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +139,7 @@ func TestGitHubTokenCanBeAddedAfterStartup(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	b, err := newGitHubBackend(context.Background(), github.New(server.URL, server.Client()), provider.Credentials{}, provider.Location{Provider: "github", Owner: "acme", Repo: "drawings", Path: "diagrams"}, t.TempDir())
+	b, err := newGitHubBackend(context.Background(), github.New(server.URL, httpclient.NewWithHTTP(server.Client())), provider.Credentials{}, provider.Location{Provider: "github", Owner: "acme", Repo: "drawings", Path: "diagrams"}, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

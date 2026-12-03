@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"github.com/yuseferi/drawchi/internal/provider"
 )
 
@@ -85,7 +86,7 @@ func TestHistoryRevisionAndSibling(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	c := New(srv.URL+"/api", srv.URL+"/upload", srv.Client())
+	c := New(srv.URL+"/api", srv.URL+"/upload", httpclient.NewWithHTTP(srv.Client()))
 	ctx := context.Background()
 	cred := provider.Credentials{Token: "token"}
 	loc := provider.Location{FileID: "id", WebURL: "file-url"}

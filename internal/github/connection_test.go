@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -92,7 +93,7 @@ func TestConnectionReports(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			report, err := New(server.URL, server.Client()).Check(context.Background(), " token ", "org", "repo", tt.branch)
+			report, err := New(server.URL, httpclient.NewWithHTTP(server.Client())).Check(context.Background(), " token ", "org", "repo", tt.branch)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -155,7 +156,7 @@ func TestConnectionInvalidAndNoSuggestion(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	report, err := New(server.URL, server.Client()).Check(context.Background(), "x", "o", "r", "")
+	report, err := New(server.URL, httpclient.NewWithHTTP(server.Client())).Check(context.Background(), "x", "o", "r", "")
 	if err != nil || !report.OK || report.Branch != "master" || report.SuggestedBranch != "" {
 		t.Fatalf("%#v %v", report, err)
 	}
@@ -166,13 +167,13 @@ func TestFriendlyErrors(t *testing.T) {
 	tests := []struct {
 		status        int
 		endpoint, msg string
-		header        http.Header
+		header        httpclient.Header
 		want          []string
 	}{
 		{0, "", "", nil, []string{"Couldn't reach api.github.com", "extensions"}},
 		{401, "", "Bad credentials", nil, []string{"invalid", "Bad credentials"}},
-		{403, "", "Resource not accessible by personal access token", http.Header{"X-Accepted-Github-Permissions": {"contents=write"}}, []string{"Contents: Read and write", "Resource not accessible"}},
-		{403, "", "rate limit exceeded", http.Header{"X-Ratelimit-Remaining": {"0"}, "X-Ratelimit-Reset": {"1700000000"}}, []string{"rate limit", "2023-11-14", "rate limit exceeded"}},
+		{403, "", "Resource not accessible by personal access token", httpclient.Header{"X-Accepted-Github-Permissions": {"contents=write"}}, []string{"Contents: Read and write", "Resource not accessible"}},
+		{403, "", "rate limit exceeded", httpclient.Header{"X-Ratelimit-Remaining": {"0"}, "X-Ratelimit-Reset": {"1700000000"}}, []string{"rate limit", "2023-11-14", "rate limit exceeded"}},
 		{404, "/repos/o/r", "Not Found", nil, []string{"Repository access", "created later", "Not Found"}},
 		{404, "", "No commit found for the ref bad", nil, []string{"Branch bad doesn't exist", "No commit found"}},
 		{409, "", "Git Repository is empty", nil, []string{"empty", "first commit"}},

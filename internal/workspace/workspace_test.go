@@ -15,6 +15,7 @@ import (
 
 	"github.com/yuseferi/drawchi/internal/accounts"
 	"github.com/yuseferi/drawchi/internal/github"
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"github.com/yuseferi/drawchi/internal/provider"
 	"github.com/yuseferi/drawchi/internal/session"
 )
@@ -279,7 +280,7 @@ func TestGithubCheckRejectedKeepsReport(t *testing.T) {
 		fmt.Fprint(w, `{"message":"bad credentials"}`)
 	}))
 	defer srv.Close()
-	gh := github.New(srv.URL, srv.Client())
+	gh := github.New(srv.URL, httpclient.NewWithHTTP(srv.Client()))
 	kv := session.NewMemoryStore()
 	a := accounts.New(kv, gh, nil)
 	ws := New(kv, session.NewManager(kv, session.NewMemoryStore()), a, gh)

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"github.com/yuseferi/drawchi/internal/provider"
 )
 
@@ -29,7 +30,7 @@ func testClient(t *testing.T, handler http.HandlerFunc) *Client {
 		handler(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	return New(srv.URL+"/drive/v3/", srv.URL+"/upload/drive/v3/", srv.Client())
+	return New(srv.URL+"/drive/v3/", srv.URL+"/upload/drive/v3/", httpclient.NewWithHTTP(srv.Client()))
 }
 
 func respond(t *testing.T, w http.ResponseWriter, value any) {
@@ -41,7 +42,7 @@ func respond(t *testing.T, w http.ResponseWriter, value any) {
 
 func TestNewAndAbout(t *testing.T) {
 	defaults := New("", "", nil)
-	if defaults.apiBase != defaultAPI || defaults.uploadBase != defaultUpload || defaults.hc != http.DefaultClient || defaults.Kind() != "gdrive" {
+	if defaults.apiBase != defaultAPI || defaults.uploadBase != defaultUpload || defaults.hc == nil || defaults.Kind() != "gdrive" {
 		t.Fatalf("unexpected defaults: %+v", defaults)
 	}
 	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -316,7 +317,7 @@ func TestErrors(t *testing.T) {
 		})
 	}
 	t.Run("transport", func(t *testing.T) {
-		c := New("https://example.invalid", "", &http.Client{Transport: failingTransport{}})
+		c := New("https://example.invalid", "", httpclient.NewWithHTTP(&http.Client{Transport: failingTransport{}}))
 		_, _, _, err := c.About(ctx, cred.Token)
 		if provider.Code(err) != "network" {
 			t.Fatalf("error = %v", err)

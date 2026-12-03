@@ -1,39 +1,37 @@
 package github
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"net/url"
 	"path"
 	"strings"
 	"sync"
 
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"github.com/yuseferi/drawchi/internal/provider"
 )
 
 type Client struct {
-	BaseURL    string
-	HTTPClient *http.Client
-	cacheMu    sync.Mutex
-	cache      map[discoveryKey]discoveryEntry
+	BaseURL string
+	HTTP    httpclient.Client
+	cacheMu sync.Mutex
+	cache   map[discoveryKey]discoveryEntry
 }
 
 var _ provider.Provider = (*Client)(nil)
 
-func New(baseURL string, hc *http.Client) *Client {
+func New(baseURL string, hc httpclient.Client) *Client {
 	if baseURL == "" {
 		baseURL = "https://api.github.com"
 	}
 	if hc == nil {
-		hc = http.DefaultClient
+		hc = httpclient.New()
 	}
-	return &Client{BaseURL: strings.TrimRight(baseURL, "/"), HTTPClient: hc}
+	return &Client{BaseURL: strings.TrimRight(baseURL, "/"), HTTP: hc}
 }
 
 func (c *Client) Kind() string { return "github" }
@@ -97,23 +95,20 @@ func (c *Client) request(ctx context.Context, cfg config, method, endpoint strin
 	return status, err
 }
 
-func (c *Client) requestWithHeaders(ctx context.Context, cfg config, method, endpoint string, body, out any) (int, http.Header, error) {
-	var reader io.Reader
+func (c *Client) requestWithHeaders(ctx context.Context, cfg config, method, endpoint string, body, out any) (int, httpclient.Header, error) {
+	var data []byte
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
 			return 0, nil, err
 		}
-		reader = bytes.NewReader(b)
+		data = b
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+endpoint, reader)
-	if err != nil {
-		return 0, nil, err
-	}
+	req := &httpclient.Request{Method: method, URL: c.BaseURL + endpoint, Header: httpclient.Header{}, Body: data}
 	req.Header.Set("Authorization", "Bearer "+cfg.Token)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	if method == http.MethodGet {
+	if method == httpclient.MethodGet {
 		// GitHub responses are cacheable for 60s, so the browser's fetch cache can hand
 		// back a stale sha and turn every write into a false conflict. Per the Fetch spec,
 		// a conditional header switches the request to cache mode "no-store" (Cache-Control
@@ -123,13 +118,15 @@ func (c *Client) requestWithHeaders(ctx context.Context, cfg config, method, end
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := c.HTTPClient.Do(req)
+	resp, err := c.HTTP.Do(ctx, req)
 	if err != nil {
 		return 0, nil, friendlyError(cfg, endpoint, 0, "", nil)
 	}
-	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		b := resp.Body
+		if len(b) > 4096 {
+			b = b[:4096]
+		}
 		var payload struct {
 			Message string            `json:"message"`
 			Errors  []json.RawMessage `json:"errors"`
@@ -157,7 +154,7 @@ func (c *Client) requestWithHeaders(ctx context.Context, cfg config, method, end
 		return resp.StatusCode, resp.Header, friendlyError(cfg, endpoint, resp.StatusCode, payload.Message, resp.Header)
 	}
 	if out != nil {
-		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		if err := json.Unmarshal(resp.Body, out); err != nil {
 			return resp.StatusCode, resp.Header, fmt.Errorf("decode GitHub response: %w", err)
 		}
 	}
@@ -179,7 +176,7 @@ func (c *Client) User(ctx context.Context, token string) (login, name, avatarURL
 		Name      string `json:"name"`
 		AvatarURL string `json:"avatar_url"`
 	}
-	_, err = c.request(ctx, cfg, http.MethodGet, "/user", nil, &user)
+	_, err = c.request(ctx, cfg, httpclient.MethodGet, "/user", nil, &user)
 	if err == nil && user.Login == "" {
 		err = errors.New("GitHub returned no login")
 	}
@@ -208,7 +205,7 @@ func (c *Client) Read(ctx context.Context, cred provider.Credentials, loc provid
 		return provider.File{}, err
 	}
 	var file content
-	_, err = c.request(ctx, cfg, http.MethodGet, getEndpoint(cfg, loc.Path), nil, &file)
+	_, err = c.request(ctx, cfg, httpclient.MethodGet, getEndpoint(cfg, loc.Path), nil, &file)
 	if err != nil {
 		if isEmptyRepo(err) {
 			return provider.File{}, fmt.Errorf("file not found in empty repository: %w", provider.ErrNotFound)
@@ -220,7 +217,7 @@ func (c *Client) Read(ctx context.Context, cred provider.Credentials, loc provid
 			return provider.File{}, errors.New("GitHub response missing file sha")
 		}
 		var blob content
-		_, err = c.request(ctx, cfg, http.MethodGet, repoPath(cfg)+"/git/blobs/"+url.PathEscape(file.Sha), nil, &blob)
+		_, err = c.request(ctx, cfg, httpclient.MethodGet, repoPath(cfg)+"/git/blobs/"+url.PathEscape(file.Sha), nil, &blob)
 		if err != nil {
 			return provider.File{}, err
 		}
@@ -247,7 +244,7 @@ func (c *Client) conflict(ctx context.Context, cfg config, p string, f content) 
 			} `json:"commit"`
 		}
 		q := url.Values{"path": {p}, "sha": {cfg.Branch}, "per_page": {"1"}}
-		if _, err := c.request(ctx, cfg, http.MethodGet, repoPath(cfg)+"/commits?"+q.Encode(), nil, &commits); err == nil && len(commits) > 0 {
+		if _, err := c.request(ctx, cfg, httpclient.MethodGet, repoPath(cfg)+"/commits?"+q.Encode(), nil, &commits); err == nil && len(commits) > 0 {
 			result.RemoteModifiedAt = commits[0].Commit.Committer.Date
 		}
 	}
@@ -266,8 +263,8 @@ func (c *Client) Write(ctx context.Context, cred provider.Credentials, loc provi
 	sha := baseRev
 	if force || baseRev == "" {
 		var current content
-		status, readErr := c.request(ctx, cfg, http.MethodGet, getEndpoint(cfg, loc.Path), nil, &current)
-		if readErr != nil && !(status == http.StatusNotFound && !isBranchError(readErr)) && !isEmptyRepo(readErr) {
+		status, readErr := c.request(ctx, cfg, httpclient.MethodGet, getEndpoint(cfg, loc.Path), nil, &current)
+		if readErr != nil && !(status == httpclient.StatusNotFound && !isBranchError(readErr)) && !isEmptyRepo(readErr) {
 			return provider.WriteResult{}, c.withDefaultBranch(ctx, cfg, readErr)
 		}
 		if readErr == nil {
@@ -294,21 +291,21 @@ func (c *Client) Write(ctx context.Context, cred provider.Credentials, loc provi
 			HTMLURL string `json:"html_url"`
 		} `json:"commit"`
 	}
-	status, err := c.request(ctx, cfg, http.MethodPut, contentsEndpoint(cfg, loc.Path), body, &response)
+	status, err := c.request(ctx, cfg, httpclient.MethodPut, contentsEndpoint(cfg, loc.Path), body, &response)
 	if err != nil {
 		var apiErr *apiError
-		stale := status == http.StatusConflict && !isEmptyRepo(err)
-		if status == http.StatusUnprocessableEntity && errors.As(err, &apiErr) {
+		stale := status == httpclient.StatusConflict && !isEmptyRepo(err)
+		if status == httpclient.StatusUnprocessableEntity && errors.As(err, &apiErr) {
 			msg := strings.ToLower(apiErr.message)
 			stale = strings.Contains(msg, "does not match") || strings.Contains(msg, "sha") && (strings.Contains(msg, "match") || strings.Contains(msg, "supplied"))
 		}
 		if stale {
 			var current content
-			readStatus, readErr := c.request(ctx, cfg, http.MethodGet, getEndpoint(cfg, loc.Path), nil, &current)
+			readStatus, readErr := c.request(ctx, cfg, httpclient.MethodGet, getEndpoint(cfg, loc.Path), nil, &current)
 			if readErr == nil {
 				return provider.WriteResult{}, c.conflict(ctx, cfg, loc.Path, current)
 			}
-			if readStatus == http.StatusNotFound && !isBranchError(readErr) {
+			if readStatus == httpclient.StatusNotFound && !isBranchError(readErr) {
 				return provider.WriteResult{}, c.conflict(ctx, cfg, loc.Path, content{})
 			}
 			return provider.WriteResult{}, readErr
@@ -332,11 +329,11 @@ func (c *Client) List(ctx context.Context, cred provider.Credentials, folder pro
 		return nil, err
 	}
 	var contents []content
-	status, err := c.request(ctx, cfg, http.MethodGet, getEndpoint(cfg, folder.Path), nil, &contents)
+	status, err := c.request(ctx, cfg, httpclient.MethodGet, getEndpoint(cfg, folder.Path), nil, &contents)
 	if isEmptyRepo(err) {
 		return []provider.Entry{}, nil
 	}
-	if status == http.StatusNotFound && !isBranchError(err) {
+	if status == httpclient.StatusNotFound && !isBranchError(err) {
 		if _, repoErr := c.getRepository(ctx, cfg); repoErr != nil {
 			return nil, repoErr
 		}

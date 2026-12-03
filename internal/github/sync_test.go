@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"github.com/yuseferi/drawchi/internal/provider"
 )
 
@@ -52,7 +53,7 @@ func TestReadDefaultBranchAndLargeBlob(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			file, err := New(srv.URL, srv.Client()).Read(context.Background(), testCred, testLoc)
+			file, err := New(srv.URL, httpclient.NewWithHTTP(srv.Client())).Read(context.Background(), testCred, testLoc)
 			if err != nil || string(file.Data) != string(data) || file.Location.Branch != "main" || file.Location.Rev != "abc" || file.Location.WebURL != "web" || file.Location.Name != "test.excalidraw" || file.Location.AccountID != "account" {
 				t.Fatalf("file %#v, err %v", file.Location, err)
 			}
@@ -142,7 +143,7 @@ func TestWrite(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			result, err := New(srv.URL, srv.Client()).Write(context.Background(), testCred, testLoc, []byte("scene"), tt.baseRev, tt.force, "custom message")
+			result, err := New(srv.URL, httpclient.NewWithHTTP(srv.Client())).Write(context.Background(), testCred, testLoc, []byte("scene"), tt.baseRev, tt.force, "custom message")
 			if tt.conflict {
 				var conflict *provider.ConflictError
 				if !errors.As(err, &conflict) || conflict.RemoteRev != "remote" || conflict.RemoteWebURL != "remote-url" || conflict.RemoteModifiedAt != "2026-01-01T00:00:00Z" {
@@ -179,7 +180,7 @@ func TestList(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	c := New(srv.URL, srv.Client())
+	c := New(srv.URL, httpclient.NewWithHTTP(srv.Client()))
 	folder := testLoc
 	folder.Path = "diagrams"
 	files, err := c.List(context.Background(), testCred, folder)
@@ -212,7 +213,7 @@ func TestErrorClassificationAndUser(t *testing.T) {
 			w.WriteHeader(tt.status)
 			fmt.Fprintf(w, `{"message":%q}`, tt.message)
 		}))
-		_, _, _, err := New(srv.URL, srv.Client()).User(context.Background(), "t")
+		_, _, _, err := New(srv.URL, httpclient.NewWithHTTP(srv.Client())).User(context.Background(), "t")
 		srv.Close()
 		if provider.Code(err) != tt.code {
 			t.Errorf("status %d: %v (%s)", tt.status, err, provider.Code(err))
@@ -221,7 +222,7 @@ func TestErrorClassificationAndUser(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"login":"alice","name":"Alice","avatar_url":"avatar"}`)
 	}))
-	c := New(srv.URL, srv.Client())
+	c := New(srv.URL, httpclient.NewWithHTTP(srv.Client()))
 	login, name, avatar, err := c.User(context.Background(), "t")
 	if err != nil || login != "alice" || name != "Alice" || avatar != "avatar" {
 		t.Fatalf("user: %q %q %q %v", login, name, avatar, err)

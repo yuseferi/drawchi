@@ -20,6 +20,7 @@ import (
 
 	"github.com/yuseferi/drawchi/internal/gdrive"
 	"github.com/yuseferi/drawchi/internal/github"
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"github.com/yuseferi/drawchi/internal/provider"
 	"github.com/yuseferi/drawchi/internal/vault"
 )
@@ -107,8 +108,8 @@ func (a *app) githubClient() *github.Client {
 // Run executes a command and returns its process exit code.
 func Run(ctx context.Context, args []string, out, errOut io.Writer, version string) int {
 	hc := &http.Client{Timeout: 30 * time.Second}
-	gh := github.New("", hc)
-	return (&app{client: gh, github: gh, gdrive: gdrive.New("", "", hc), out: out, err: errOut, version: version}).run(ctx, args)
+	gh := github.New("", httpclient.NewWithHTTP(hc))
+	return (&app{client: gh, github: gh, gdrive: gdrive.New("", "", httpclient.NewWithHTTP(hc)), out: out, err: errOut, version: version}).run(ctx, args)
 }
 
 // Parse flags on either side of the command or positional arguments.
@@ -352,24 +353,20 @@ func ValidRemoteDir(dir string) error { return validRemoteDir(dir) }
 
 func (a *app) defaultBranch(ctx context.Context, cred provider.Credentials, loc provider.Location) (string, error) {
 	u := a.githubClient().BaseURL + "/repos/" + url.PathEscape(loc.Owner) + "/" + url.PathEscape(loc.Repo)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return "", err
-	}
+	req := &httpclient.Request{Method: httpclient.MethodGet, URL: u, Header: httpclient.Header{}}
 	req.Header.Set("Authorization", "Bearer "+cred.Token)
 	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := a.githubClient().HTTPClient.Do(req)
+	resp, err := a.githubClient().HTTP.Do(ctx, req)
 	if err != nil {
 		return "", fmt.Errorf("resolve repository default branch: %w", err)
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("resolve repository default branch: GitHub returned %s", resp.Status)
+	if resp.StatusCode != httpclient.StatusOK {
+		return "", fmt.Errorf("resolve repository default branch: GitHub returned HTTP %d", resp.StatusCode)
 	}
 	var r struct {
 		DefaultBranch string `json:"default_branch"`
 	}
-	if err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&r); err != nil {
+	if err = json.Unmarshal(resp.Body, &r); err != nil {
 		return "", err
 	}
 	if r.DefaultBranch == "" {

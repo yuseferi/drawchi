@@ -12,6 +12,7 @@ import (
 
 	"github.com/yuseferi/drawchi/internal/cli"
 	"github.com/yuseferi/drawchi/internal/github"
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"github.com/yuseferi/drawchi/internal/provider"
 )
 
@@ -30,7 +31,7 @@ func NewGitHubBackend(ctx context.Context, repo, branch, dir string) (*GitHubBac
 		return nil, errors.New("invalid GitHub repository")
 	}
 	token := cli.ResolveToken(ctx, "")
-	return newGitHubBackend(ctx, github.New("", &http.Client{Timeout: 30 * time.Second}), provider.Credentials{Token: token}, provider.Location{Provider: "github", Owner: owner, Repo: name, Branch: branch, Path: dir}, ".")
+	return newGitHubBackend(ctx, github.New("", httpclient.NewWithHTTP(&http.Client{Timeout: 30 * time.Second})), provider.Credentials{Token: token}, provider.Location{Provider: "github", Owner: owner, Repo: name, Branch: branch, Path: dir}, ".")
 }
 func newGitHubBackend(ctx context.Context, c *github.Client, cred provider.Credentials, loc provider.Location, root string) (*GitHubBackend, error) {
 	if err := cli.ValidRemoteDir(loc.Path); err != nil {

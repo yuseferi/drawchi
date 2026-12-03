@@ -2,12 +2,12 @@ package github
 
 import (
 	"context"
-	"net/http"
 	"net/url"
 	"path"
 	"strconv"
 	"strings"
 
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"github.com/yuseferi/drawchi/internal/provider"
 )
 
@@ -42,7 +42,7 @@ func (c *Client) History(ctx context.Context, cred provider.Credentials, loc pro
 		} `json:"commit"`
 	}
 	q := url.Values{"path": {loc.Path}, "sha": {cfg.Branch}, "per_page": {strconv.Itoa(limit)}}
-	_, err = c.request(ctx, cfg, http.MethodGet, repoPath(cfg)+"/commits?"+q.Encode(), nil, &commits)
+	_, err = c.request(ctx, cfg, httpclient.MethodGet, repoPath(cfg)+"/commits?"+q.Encode(), nil, &commits)
 	if err != nil {
 		return nil, err
 	}

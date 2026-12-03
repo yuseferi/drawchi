@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/yuseferi/drawchi/internal/github"
+	"github.com/yuseferi/drawchi/internal/httpclient"
 )
 
 func TestParse(t *testing.T) {
@@ -139,7 +140,7 @@ func TestSyncFlows(t *testing.T) {
 	defer os.Chdir(old)
 	t.Setenv("DRAWCHI_TOKEN", "test-token")
 	var out, errOut bytes.Buffer
-	a := &app{client: github.New(server.URL, server.Client()), out: &out, err: &errOut, version: "test"}
+	a := &app{client: github.New(server.URL, httpclient.NewWithHTTP(server.Client())), out: &out, err: &errOut, version: "test"}
 	run := func(expected int, args ...string) string {
 		t.Helper()
 		out.Reset()
@@ -243,7 +244,7 @@ func TestPullToDirectory(t *testing.T) {
 	s := httptest.NewServer(fake)
 	defer s.Close()
 	var out, errOut bytes.Buffer
-	a := &app{client: github.New(s.URL, s.Client()), out: &out, err: &errOut}
+	a := &app{client: github.New(s.URL, httpclient.NewWithHTTP(s.Client())), out: &out, err: &errOut}
 	t.Setenv("DRAWCHI_TOKEN", "test")
 	dir := filepath.Join(t.TempDir(), "new")
 	if code := a.run(context.Background(), []string{"--repo=o/r", "pull", dir}); code != 0 {
@@ -281,7 +282,7 @@ func TestPullReadsBeforeWriting(t *testing.T) {
 	defer os.Chdir(old)
 	t.Setenv("DRAWCHI_TOKEN", "test-token")
 	var out, errOut bytes.Buffer
-	a := &app{client: github.New(server.URL, server.Client()), out: &out, err: &errOut, version: "test"}
+	a := &app{client: github.New(server.URL, httpclient.NewWithHTTP(server.Client())), out: &out, err: &errOut, version: "test"}
 	if code := a.run(context.Background(), []string{"--repo=o/r", "pull"}); code != 1 {
 		t.Fatalf("pull with a failed read returned %d, want 1", code)
 	}

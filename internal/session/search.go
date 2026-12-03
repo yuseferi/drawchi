@@ -99,6 +99,9 @@ func foldWithOffsets(s string, offsets bool) (string, []int) {
 func folded(s string) string { v, _ := foldWithOffsets(s, false); return v }
 
 func matchSnippet(text, query string) (string, bool) {
+	if query == "" {
+		return "", false
+	}
 	n, offsets := foldWithOffsets(text, true)
 	i := strings.Index(n, query)
 	if i < 0 {

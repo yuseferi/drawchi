@@ -13,6 +13,7 @@ agent (read, create, or edit diagrams), see [docs/mcp.md](docs/mcp.md).
 | `internal/session` | Session index, scenes, tags, search, thumbnails, library (browser storage via KV/BlobStore) |
 | `internal/accounts`, `internal/vault` | Connected accounts; passphrase vault (PBKDF2 + AES-GCM) |
 | `internal/provider` | Storage-provider interface and classified errors. `internal/github` and `internal/gdrive` implement it |
+| `internal/httpclient` | HTTP abstraction: `net/http` on host, browser `fetch` in Wasm (keeps `net/http` out of the Wasm build) |
 | `internal/diagram` | Pure-Go Excalidraw builder, summarizer, and editor (used by MCP) |
 | `internal/cli`, `internal/mcpserver` | CLI commands and MCP tools |
 | `web/src` | React UI. `web/src/types/drawchi.d.ts` is **the** bridge contract |

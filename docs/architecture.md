@@ -67,8 +67,8 @@ The Go side ([`cmd/wasm/main.go`](../cmd/wasm/main.go)) works the same way for e
 method:
 
 1. The exported `js.Func` creates a `new Promise(executor)` and returns it at once.
-2. The executor starts a **goroutine** that does the work. This matters because `net/http`
-   under `js/wasm` waits on a JavaScript `fetch` Promise. If it ran on the callback
+2. The executor starts a **goroutine** that does the work. This matters because the
+   Wasm HTTP layer waits on a JavaScript `fetch` Promise. If it ran on the callback
    goroutine, it would deadlock the event loop.
 3. The result is marshalled with `encoding/json` and handed to `JSON.parse`, so field names
    match the TypeScript types exactly (camelCase `json` tags).
@@ -164,8 +164,10 @@ lost to the debounce window.
 
 ## Provider clients
 
-Both clients take an injectable base URL and `*http.Client`, so the tests run against
-`httptest.Server`. User-facing behavior is described in [github-sync.md](github-sync.md) and
+Both clients take an injectable base URL and HTTP client, so the tests run against
+`httptest.Server`. The HTTP layer is `internal/httpclient`: `net/http` on the host and
+browser `fetch` in Wasm, which keeps `net/http`, `net` and `crypto/tls` out of the Wasm
+download. User-facing behavior is described in [github-sync.md](github-sync.md) and
 [google-drive.md](google-drive.md).
 
 ## Design decisions
@@ -174,9 +176,10 @@ Both clients take an injectable base URL and `*http.Client`, so the tests run ag
   CLI can import `internal/workspace` and the providers with a filesystem-backed `KV`.
 - **Results, not rejections.** One envelope type makes error handling uniform and keeps
   Go `error` values out of JavaScript exception semantics.
-- **Standard Go, not TinyGo (for now).** The standard toolchain supports `net/http` and
-  `encoding/json` fully. The cost is a large binary of about 10 MB, or about 2.9 MB gzipped,
-  which a browser caches after the first visit. A TinyGo target is on the roadmap.
+- **Standard Go, not TinyGo (for now).** The standard toolchain supports `encoding/json`
+  fully, and the Wasm build uses browser `fetch` instead of `net/http`. The binary is about
+  5.8 MB, or about 1.7 MB gzipped, which a browser caches after the first visit. A TinyGo
+  target is on the roadmap.
 - **Contents API, with Blobs for large files.** One request to read and one to write, and
   each save produces a readable commit. Files over 1 MB are read through the Git Blobs API.
 - **Pasted GitHub token, Google OAuth popup.** GitHub OAuth needs a server-side secret, so

@@ -13,6 +13,7 @@ import (
 	"github.com/yuseferi/drawchi/internal/accounts"
 	"github.com/yuseferi/drawchi/internal/gdrive"
 	"github.com/yuseferi/drawchi/internal/github"
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"github.com/yuseferi/drawchi/internal/provider"
 	"github.com/yuseferi/drawchi/internal/session"
 	"github.com/yuseferi/drawchi/internal/workspace"
@@ -81,8 +82,8 @@ func decode(s string, v any) error {
 func main() {
 	kv := session.LocalStorage{}
 	m := session.NewManager(kv, session.IndexedDB{})
-	gh := github.New("", nil)
-	gd := gdrive.New("", "", nil)
+	gh := github.New("", httpclient.New())
+	gd := gdrive.New("", "", httpclient.New())
 	a := accounts.New(kv, gh, gd)
 	w := workspace.New(kv, m, a, gh, gd)
 	migrationErr := w.Migrate()

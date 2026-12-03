@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/url"
 	"path"
 	"strconv"
 	"strings"
 
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"github.com/yuseferi/drawchi/internal/provider"
 )
 
@@ -37,7 +37,7 @@ func (c *Client) History(ctx context.Context, cred provider.Credentials, loc pro
 				} `json:"lastModifyingUser"`
 			} `json:"revisions"`
 		}
-		if err := c.jsonRequest(ctx, cred.Token, http.MethodGet, c.apiBase+"/files/"+url.PathEscape(loc.FileID)+"/revisions", params, "", nil, &result); err != nil {
+		if err := c.jsonRequest(ctx, cred.Token, httpclient.MethodGet, c.apiBase+"/files/"+url.PathEscape(loc.FileID)+"/revisions", params, "", nil, &result); err != nil {
 			return nil, err
 		}
 		for _, r := range result.Revisions {
@@ -65,7 +65,7 @@ func (c *Client) ReadRevision(ctx context.Context, cred provider.Credentials, lo
 	if loc.FileID == "" || id == "" {
 		return nil, provider.ErrInvalidInput
 	}
-	return c.request(ctx, cred.Token, http.MethodGet, c.apiBase+"/files/"+url.PathEscape(loc.FileID)+"/revisions/"+url.PathEscape(id), url.Values{"alt": {"media"}}, "", nil)
+	return c.request(ctx, cred.Token, httpclient.MethodGet, c.apiBase+"/files/"+url.PathEscape(loc.FileID)+"/revisions/"+url.PathEscape(id), url.Values{"alt": {"media"}}, "", nil)
 }
 
 func (c *Client) WriteSibling(ctx context.Context, cred provider.Credentials, loc provider.Location, ext string, data []byte, mimeType, _ string) (string, error) {
@@ -90,7 +90,7 @@ func (c *Client) WriteSibling(ctx context.Context, cred provider.Credentials, lo
 	loc.Name = strings.TrimSuffix(loc.Name, path.Ext(loc.Name)) + ext
 	q := "name = '" + escapeQuery(loc.Name) + "' and '" + escapeQuery(loc.FolderID) + "' in parents and trashed = false"
 	var found fileList
-	if err := c.jsonRequest(ctx, cred.Token, http.MethodGet, c.apiBase+"/files", url.Values{"q": {q}, "fields": {"files(id,webViewLink)"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"}}, "", nil, &found); err != nil {
+	if err := c.jsonRequest(ctx, cred.Token, httpclient.MethodGet, c.apiBase+"/files", url.Values{"q": {q}, "fields": {"files(id,webViewLink)"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"}}, "", nil, &found); err != nil {
 		return "", err
 	}
 	var r provider.WriteResult

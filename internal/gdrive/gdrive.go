@@ -4,17 +4,16 @@ package gdrive
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"mime/multipart"
-	"net/http"
-	"net/textproto"
 	"net/url"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"github.com/yuseferi/drawchi/internal/provider"
 )
 
@@ -33,13 +32,13 @@ const maxListPages = 5
 type Client struct {
 	apiBase    string
 	uploadBase string
-	hc         *http.Client
+	hc         httpclient.Client
 }
 
 var _ provider.Provider = (*Client)(nil)
 
 // New constructs a client. Empty base URLs and a nil HTTP client use defaults.
-func New(apiBase, uploadBase string, hc *http.Client) *Client {
+func New(apiBase, uploadBase string, hc httpclient.Client) *Client {
 	if apiBase == "" {
 		apiBase = defaultAPI
 	}
@@ -47,7 +46,7 @@ func New(apiBase, uploadBase string, hc *http.Client) *Client {
 		uploadBase = defaultUpload
 	}
 	if hc == nil {
-		hc = http.DefaultClient
+		hc = httpclient.New()
 	}
 	return &Client{strings.TrimRight(apiBase, "/"), strings.TrimRight(uploadBase, "/"), hc}
 }
@@ -80,7 +79,7 @@ func (c *Client) About(ctx context.Context, token string) (email, displayName, p
 			PhotoURL    string `json:"photoLink"`
 		} `json:"user"`
 	}
-	err = c.jsonRequest(ctx, token, http.MethodGet, c.apiBase+"/about", url.Values{"fields": {"user(emailAddress,displayName,photoLink)"}}, "", nil, &result)
+	err = c.jsonRequest(ctx, token, httpclient.MethodGet, c.apiBase+"/about", url.Values{"fields": {"user(emailAddress,displayName,photoLink)"}}, "", nil, &result)
 	return result.User.Email, result.User.DisplayName, result.User.PhotoURL, err
 }
 
@@ -97,7 +96,7 @@ func (c *Client) Read(ctx context.Context, cred provider.Credentials, loc provid
 		if err != nil {
 			return provider.File{}, err
 		}
-		data, err := c.request(ctx, cred.Token, http.MethodGet, c.apiBase+"/files/"+url.PathEscape(loc.FileID), url.Values{"alt": {"media"}, "supportsAllDrives": {"true"}}, "", nil)
+		data, err := c.request(ctx, cred.Token, httpclient.MethodGet, c.apiBase+"/files/"+url.PathEscape(loc.FileID), url.Values{"alt": {"media"}, "supportsAllDrives": {"true"}}, "", nil)
 		if err != nil {
 			return provider.File{}, err
 		}
@@ -113,7 +112,7 @@ func (c *Client) Read(ctx context.Context, cred provider.Credentials, loc provid
 
 func (c *Client) metadata(ctx context.Context, token, id string) (driveFile, error) {
 	var f driveFile
-	err := c.jsonRequest(ctx, token, http.MethodGet, c.apiBase+"/files/"+url.PathEscape(id), url.Values{"fields": {fileFields + ",trashed"}, "supportsAllDrives": {"true"}}, "", nil, &f)
+	err := c.jsonRequest(ctx, token, httpclient.MethodGet, c.apiBase+"/files/"+url.PathEscape(id), url.Values{"fields": {fileFields + ",trashed"}, "supportsAllDrives": {"true"}}, "", nil, &f)
 	if err != nil {
 		return f, err
 	}
@@ -138,7 +137,7 @@ func (c *Client) Write(ctx context.Context, cred provider.Credentials, loc provi
 		loc.FolderID = folder
 		q := "name = '" + escapeQuery(loc.Name) + "' and '" + escapeQuery(folder) + "' in parents and trashed = false"
 		var found fileList
-		err := c.jsonRequest(ctx, cred.Token, http.MethodGet, c.apiBase+"/files", url.Values{"q": {q}, "fields": {"files(id,version,modifiedTime,webViewLink)"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"}}, "", nil, &found)
+		err := c.jsonRequest(ctx, cred.Token, httpclient.MethodGet, c.apiBase+"/files", url.Values{"q": {q}, "fields": {"files(id,version,modifiedTime,webViewLink)"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"}}, "", nil, &found)
 		if err != nil {
 			return provider.WriteResult{}, err
 		}
@@ -171,37 +170,36 @@ func (c *Client) create(ctx context.Context, token string, loc provider.Location
 	return c.createWithMime(ctx, token, loc, data, mimeType)
 }
 
-func (c *Client) createWithMime(ctx context.Context, token string, loc provider.Location, data []byte, mimeType string) (provider.WriteResult, error) {
-	var body bytes.Buffer
-	w := multipart.NewWriter(&body)
-	header := make(textproto.MIMEHeader)
-	header.Set("Content-Type", "application/json; charset=UTF-8")
-	part, err := w.CreatePart(header)
-	if err != nil {
-		return provider.WriteResult{}, err
+func multipartRelated(metadata []byte, mimeType string, data []byte) (string, []byte, error) {
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return "", nil, err
 	}
-	metadata := struct {
+	boundary := "drawchi-" + hex.EncodeToString(random[:])
+	var body bytes.Buffer
+	fmt.Fprintf(&body, "--%s\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n", boundary)
+	body.Write(metadata)
+	fmt.Fprintf(&body, "\r\n--%s\r\nContent-Type: %s\r\n\r\n", boundary, mimeType)
+	body.Write(data)
+	fmt.Fprintf(&body, "\r\n--%s--\r\n", boundary)
+	return "multipart/related; boundary=" + boundary, body.Bytes(), nil
+}
+
+func (c *Client) createWithMime(ctx context.Context, token string, loc provider.Location, data []byte, mimeType string) (provider.WriteResult, error) {
+	metadata, err := json.Marshal(struct {
 		Name     string   `json:"name"`
 		MimeType string   `json:"mimeType"`
 		Parents  []string `json:"parents"`
-	}{loc.Name, mimeType, []string{loc.FolderID}}
-	if err = json.NewEncoder(part).Encode(metadata); err != nil {
-		return provider.WriteResult{}, err
-	}
-	header = make(textproto.MIMEHeader)
-	header.Set("Content-Type", mimeType)
-	part, err = w.CreatePart(header)
+	}{loc.Name, mimeType, []string{loc.FolderID}})
 	if err != nil {
 		return provider.WriteResult{}, err
 	}
-	if _, err = part.Write(data); err != nil {
-		return provider.WriteResult{}, err
-	}
-	if err = w.Close(); err != nil {
+	contentType, body, err := multipartRelated(metadata, mimeType, data)
+	if err != nil {
 		return provider.WriteResult{}, err
 	}
 	var f driveFile
-	err = c.jsonRequest(ctx, token, http.MethodPost, c.uploadBase+"/files", url.Values{"uploadType": {"multipart"}, "fields": {fileFields}, "supportsAllDrives": {"true"}}, "multipart/related; boundary="+w.Boundary(), &body, &f)
+	err = c.jsonRequest(ctx, token, httpclient.MethodPost, c.uploadBase+"/files", url.Values{"uploadType": {"multipart"}, "fields": {fileFields}, "supportsAllDrives": {"true"}}, contentType, body, &f)
 	if err != nil {
 		return provider.WriteResult{}, err
 	}
@@ -215,7 +213,7 @@ func (c *Client) uploadMedia(ctx context.Context, token string, loc provider.Loc
 func (c *Client) uploadMediaWithMime(ctx context.Context, token string, loc provider.Location, current driveFile, data []byte, mimeType string) (provider.WriteResult, error) {
 	loc = resolveLocation(loc, current)
 	var f driveFile
-	err := c.jsonRequest(ctx, token, http.MethodPatch, c.uploadBase+"/files/"+url.PathEscape(loc.FileID), url.Values{"uploadType": {"media"}, "fields": {fileFields}, "supportsAllDrives": {"true"}}, mimeType, bytes.NewReader(data), &f)
+	err := c.jsonRequest(ctx, token, httpclient.MethodPatch, c.uploadBase+"/files/"+url.PathEscape(loc.FileID), url.Values{"uploadType": {"media"}, "fields": {fileFields}, "supportsAllDrives": {"true"}}, mimeType, data, &f)
 	if err != nil {
 		return provider.WriteResult{}, err
 	}
@@ -232,7 +230,7 @@ func (c *Client) List(ctx context.Context, cred provider.Credentials, folder pro
 	entries := make([]provider.Entry, 0)
 	for page := 0; page < maxListPages; page++ {
 		var result fileList
-		if err := c.jsonRequest(ctx, cred.Token, http.MethodGet, c.apiBase+"/files", params, "", nil, &result); err != nil {
+		if err := c.jsonRequest(ctx, cred.Token, httpclient.MethodGet, c.apiBase+"/files", params, "", nil, &result); err != nil {
 			return nil, err
 		}
 		for _, f := range result.Files {
@@ -295,7 +293,7 @@ func (c *Client) CreateFolder(ctx context.Context, cred provider.Credentials, na
 		ID   string `json:"id"`
 		Name string `json:"name"`
 	}
-	if err = c.jsonRequest(ctx, cred.Token, http.MethodPost, c.apiBase+"/files", url.Values{"fields": {"id,name"}, "supportsAllDrives": {"true"}}, "application/json", bytes.NewReader(meta), &f); err != nil {
+	if err = c.jsonRequest(ctx, cred.Token, httpclient.MethodPost, c.apiBase+"/files", url.Values{"fields": {"id,name"}, "supportsAllDrives": {"true"}}, "application/json", meta, &f); err != nil {
 		return "", "", err
 	}
 	if f.ID == "" {
@@ -304,7 +302,7 @@ func (c *Client) CreateFolder(ctx context.Context, cred provider.Credentials, na
 	return f.ID, f.Name, nil
 }
 
-func (c *Client) jsonRequest(ctx context.Context, token, method, endpoint string, query url.Values, contentType string, body io.Reader, out any) error {
+func (c *Client) jsonRequest(ctx context.Context, token, method, endpoint string, query url.Values, contentType string, body []byte, out any) error {
 	data, err := c.request(ctx, token, method, endpoint, query, contentType, body)
 	if err != nil {
 		return err
@@ -315,31 +313,23 @@ func (c *Client) jsonRequest(ctx context.Context, token, method, endpoint string
 	return nil
 }
 
-func (c *Client) request(ctx context.Context, token, method, endpoint string, query url.Values, contentType string, body io.Reader) ([]byte, error) {
+func (c *Client) request(ctx context.Context, token, method, endpoint string, query url.Values, contentType string, body []byte) ([]byte, error) {
 	if len(query) > 0 {
 		endpoint += "?" + query.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, method, endpoint, body)
-	if err != nil {
-		return nil, fmt.Errorf("invalid Google Drive request: %w", err)
-	}
+	req := &httpclient.Request{Method: method, URL: endpoint, Header: httpclient.Header{}, Body: body}
 	req.Header.Set("Authorization", "Bearer "+token)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	resp, err := c.hc.Do(req)
+	resp, err := c.hc.Do(ctx, req)
 	if err != nil {
 		return nil, fmt.Errorf("Google Drive request failed: %v: %w", err, provider.ErrNetwork)
 	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("reading Google Drive response: %v: %w", err, provider.ErrNetwork)
-	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, apiError(resp.StatusCode, data)
+		return nil, apiError(resp.StatusCode, resp.Body)
 	}
-	return data, nil
+	return resp.Body, nil
 }
 
 func apiError(status int, data []byte) error {
@@ -355,9 +345,9 @@ func apiError(status int, data []byte) error {
 	message := "Google Drive request failed"
 	var kind error
 	switch status {
-	case http.StatusUnauthorized:
+	case httpclient.StatusUnauthorized:
 		message, kind = "Google sign-in expired — reconnect Google Drive", provider.ErrAuthRequired
-	case http.StatusForbidden:
+	case httpclient.StatusForbidden:
 		message, kind = "Google Drive access forbidden — drive.file only sees files drawchi created or you picked", provider.ErrForbidden
 		for _, e := range envelope.Error.Errors {
 			if e.Reason == "rateLimitExceeded" || e.Reason == "userRateLimitExceeded" {
@@ -365,9 +355,9 @@ func apiError(status int, data []byte) error {
 				break
 			}
 		}
-	case http.StatusNotFound:
+	case httpclient.StatusNotFound:
 		message, kind = "Google Drive file not found", provider.ErrNotFound
-	case http.StatusTooManyRequests:
+	case httpclient.StatusTooManyRequests:
 		message, kind = "Google Drive rate limit exceeded — try again in a minute", provider.ErrRateLimited
 	}
 	if envelope.Error.Message != "" {

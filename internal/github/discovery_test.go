@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"fmt"
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -35,7 +36,7 @@ func TestListReposPaginationCacheAndIsolation(t *testing.T) {
 		fmt.Fprintf(w, `[{"full_name":"o/r%s","owner":{"login":"o"},"name":"r%s","private":true,"default_branch":"master","permissions":{"push":%t},"pushed_at":"2026-01-0%sT00:00:00Z"}]`, page, page, page == "2", page)
 	}))
 	defer server.Close()
-	c := New(server.URL, server.Client())
+	c := New(server.URL, httpclient.NewWithHTTP(server.Client()))
 	repos, err := c.ListRepos(context.Background(), " token ")
 	if err != nil || len(repos) != 3 || repos[0].FullName != "o/r3" || repos[1].Name != "r2" || !repos[1].CanPush || !repos[1].Private || repos[1].DefaultBranch != "master" || repos[1].Owner != "o" {
 		t.Fatalf("repos: %#v %v", repos, err)
@@ -93,7 +94,7 @@ func TestListBranchesPaginationAndEmpty(t *testing.T) {
 		fmt.Fprint(w, `{"default_branch":"master"}`)
 	}))
 	defer server.Close()
-	c := New(server.URL, server.Client())
+	c := New(server.URL, httpclient.NewWithHTTP(server.Client()))
 	cfg := config{Token: "t", Owner: "o", Repo: "repo"}
 	branches, err := c.ListBranches(context.Background(), cfg.Token, cfg.Owner, cfg.Repo)
 	if err != nil || !reflect.DeepEqual(branches, []string{"master", "a", "b", "z"}) {
@@ -124,7 +125,7 @@ func TestListFolders(t *testing.T) {
 		fmt.Fprint(w, `{"truncated":true,"tree":[{"path":"root.excalidraw","type":"blob"},{"path":"docs","type":"tree"},{"path":"docs/b.excalidraw","type":"blob"},{"path":"docs/a.excalidraw","type":"blob"},{"path":"docs/sub","type":"tree"},{"path":"docs/sub/x.excalidraw","type":"blob"},{"path":"empty","type":"tree"},{"path":".git","type":"tree"},{"path":".git/a.excalidraw","type":"blob"},{"path":"docs/.hidden","type":"tree"},{"path":"docs/.hidden/a.excalidraw","type":"blob"},{"path":"node_modules","type":"tree"},{"path":"node_modules/a.excalidraw","type":"blob"},{"path":"docs/node_modules","type":"tree"},{"path":"docs/node_modules/a.excalidraw","type":"blob"},{"path":"docs/.visible-file.excalidraw","type":"blob"},{"path":"docs/image.png","type":"blob"}]}`)
 	}))
 	defer server.Close()
-	c := New(server.URL, server.Client())
+	c := New(server.URL, httpclient.NewWithHTTP(server.Client()))
 	cfg := config{Token: "t", Owner: "o", Repo: "r"}
 	folders, err := c.ListFolders(context.Background(), cfg.Token, cfg.Owner, cfg.Repo, cfg.Branch)
 	want := []FolderOption{{Path: "docs", ExcalidrawCount: 3}, {Path: "", ExcalidrawCount: 1}, {Path: "docs/sub", ExcalidrawCount: 1}, {Path: "empty"}}
@@ -153,7 +154,7 @@ func TestDiscoveryErrorsAndEmptyFolders(t *testing.T) {
 		fmt.Fprint(w, `{"message":"Bad credentials"}`)
 	}))
 	defer server.Close()
-	c := New(server.URL, server.Client())
+	c := New(server.URL, httpclient.NewWithHTTP(server.Client()))
 	if _, err := c.ListRepos(context.Background(), " "); err == nil {
 		t.Fatal("empty token accepted")
 	}
@@ -175,7 +176,7 @@ func TestPaginationRejectsCrossOrigin(t *testing.T) {
 		fmt.Fprint(w, `[]`)
 	}))
 	defer server.Close()
-	_, err := New(server.URL, server.Client()).ListRepos(context.Background(), "secret")
+	_, err := New(server.URL, httpclient.NewWithHTTP(server.Client())).ListRepos(context.Background(), "secret")
 	if err == nil || !strings.Contains(err.Error(), "unsafe") {
 		t.Fatalf("cross-origin link accepted: %v", err)
 	}
@@ -189,7 +190,7 @@ func TestFolderBranchEncodingAndConcurrentCache(t *testing.T) {
 		fmt.Fprint(w, `{"tree":[]}`)
 	}))
 	defer server.Close()
-	c := New(server.URL, server.Client())
+	c := New(server.URL, httpclient.NewWithHTTP(server.Client()))
 	cfg := config{Token: "t", Owner: "o", Repo: "r", Branch: "feature/test"}
 	var wg sync.WaitGroup
 	for i := 0; i < 20; i++ {

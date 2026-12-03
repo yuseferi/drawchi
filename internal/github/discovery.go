@@ -5,13 +5,13 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"path"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/yuseferi/drawchi/internal/httpclient"
 	"github.com/yuseferi/drawchi/internal/provider"
 )
 
@@ -131,7 +131,7 @@ func splitLinks(header string) []string {
 }
 
 // Follow only same-origin pagination links so a forged Link cannot receive the token.
-func (c *Client) nextEndpoint(current string, headers http.Header) (string, error) {
+func (c *Client) nextEndpoint(current string, headers httpclient.Header) (string, error) {
 	for _, header := range headers.Values("Link") {
 		for _, item := range splitLinks(header) {
 			pieces := strings.Split(item, ";")
@@ -212,7 +212,7 @@ func (c *Client) ListRepos(ctx context.Context, token string) ([]RepoOption, err
 			} `json:"permissions"`
 			PushedAt string `json:"pushed_at"`
 		}
-		_, headers, err := c.requestWithHeaders(ctx, cfg, http.MethodGet, endpoint, nil, &items)
+		_, headers, err := c.requestWithHeaders(ctx, cfg, httpclient.MethodGet, endpoint, nil, &items)
 		if err != nil {
 			return nil, err
 		}
@@ -251,8 +251,8 @@ func (c *Client) ListBranches(ctx context.Context, token, owner, repoName string
 		var items []struct {
 			Name string `json:"name"`
 		}
-		status, headers, err := c.requestWithHeaders(ctx, cfg, http.MethodGet, endpoint, nil, &items)
-		if status == http.StatusConflict {
+		status, headers, err := c.requestWithHeaders(ctx, cfg, httpclient.MethodGet, endpoint, nil, &items)
+		if status == httpclient.StatusConflict {
 			c.cacheSet(key, results)
 			return results, nil
 		}
@@ -299,7 +299,7 @@ func (c *Client) ListFolders(ctx context.Context, token, owner, repo, branch str
 			Type string `json:"type"`
 		} `json:"tree"`
 	}
-	_, err = c.request(ctx, cfg, http.MethodGet, repoPath(cfg)+"/git/trees/"+url.PathEscape(cfg.Branch)+"?recursive=1", nil, &tree)
+	_, err = c.request(ctx, cfg, httpclient.MethodGet, repoPath(cfg)+"/git/trees/"+url.PathEscape(cfg.Branch)+"?recursive=1", nil, &tree)
 	if isEmptyRepo(err) {
 		results := []FolderOption{}
 		c.cacheSet(key, results)

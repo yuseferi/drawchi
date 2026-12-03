@@ -26,6 +26,9 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Changed
 
+- **Smaller, faster-loading engine.** The Wasm build now uses browser `fetch` instead of
+  Go's `net/http`, cutting the download from about 12 MB to 5.8 MB (3.4 MB to 1.7 MB
+  gzipped).
 - **Go 1.27.4** builds the engine and CLI.
 - **Excalidraw and lucide-react are pinned to exact versions** for reproducible builds.
 

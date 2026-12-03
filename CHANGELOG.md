@@ -22,6 +22,7 @@ Conventional Commit messages. Each release's notes are on the
 - **CLI pull reads every file before writing**, so a failed read can't leave a half-updated folder.
 - **The engine error screen retries in place** instead of reloading the page.
 - **Bounded lists say so.** Repository, branch, and Drive library lists note when they hit their display cap.
+- **Search no longer panics on an empty query.** Found by the new fuzz tests.
 
 ### Changed
 
@@ -30,6 +31,7 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Added
 
+- **Fuzz tests** for scene, library, backup, and diagram parsers. Run `make fuzz`.
 - **GitHub walkthrough.** Follow an illustrated guide to save an editable drawing alongside your code.
 - **Try a sample drawing.** Start with a blank canvas or open an editable sample that saves in your browser.
 - **Share drawings.** Copy a link or export a file from the new Share menu, and see a drawchi preview when sharing the app.

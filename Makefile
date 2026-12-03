@@ -1,6 +1,6 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: wasm dev build e2e test fmt-check check clean
+.PHONY: wasm dev build e2e test fuzz fmt-check check clean
 
 wasm:
 	@mkdir -p web/public
@@ -34,6 +34,15 @@ test:
 	go test ./...
 	go vet ./...
 	GOOS=js GOARCH=wasm go vet ./...
+
+FUZZTIME ?= 30s
+fuzz:
+	@for pkg in ./internal/session ./internal/diagram; do \
+		for target in $$(go test $$pkg -list '^Fuzz' | grep '^Fuzz'); do \
+			echo "== $$pkg $$target =="; \
+			go test $$pkg -run='^$$' -fuzz="^$$target$$" -fuzztime=$(FUZZTIME) || exit 1; \
+		done; \
+	done
 
 fmt-check:
 	@test -z "$$({ gofmt -l cmd internal; } | tee /dev/stderr)"

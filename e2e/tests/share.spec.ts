@@ -22,6 +22,7 @@ async function draw(page: Page) {
   await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2 + 70, { steps: 8 });
   await page.mouse.up();
 }
+const validShareHash = `#scene=v1.raw.${Buffer.from(JSON.stringify({ type: 'excalidraw', version: 2, elements: [], appState: {}, files: {} })).toString('base64url')}`;
 
 test('read-only snapshot link opens a viewer and saves an editable copy', async ({ page, context, cloud }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -55,4 +56,51 @@ test('an invalid snapshot link shows an error and returns to the app', async ({ 
   await page.getByRole('alert').getByRole('button', { name: /Open drawchi/ }).click();
   await expect(page.getByRole('button', { name: 'New session' })).toBeVisible();
   expect(new URL(page.url()).hash).toBe('');
+});
+
+test('a snapshot with an invalid base64url alphabet shows an error', async ({ page, cloud }) => {
+  await page.goto('/#scene=v1.gz.!!!');
+  await expect(page.getByRole('heading', { name: "Couldn't open this snapshot" })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Invalid share link encoding.');
+  await expect(page.getByRole('alert').getByRole('button', { name: 'Open drawchi' })).toBeVisible();
+});
+
+test('an unsupported snapshot codec shows the decoder message', async ({ page, cloud }) => {
+  await page.goto('/#scene=v1.unknown.e30');
+  await expect(page.getByRole('heading', { name: "Couldn't open this snapshot" })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Unsupported share link encoding.');
+});
+
+test('a snapshot remains visible when the workspace fails and can retry', async ({ page, cloud }) => {
+  const wasmRoute = '**/drawchi.wasm';
+  await page.route(wasmRoute, route => route.abort());
+  await page.goto(`/${validShareHash}`);
+  await expect(page.getByRole('heading', { name: 'Read-only snapshot' })).toBeVisible();
+  await expect(page.getByRole('main', { name: 'Read-only drawing' })).toBeVisible();
+  const save = page.getByRole('button', { name: 'Save a copy' });
+  const retry = page.getByRole('button', { name: 'Retry workspace' });
+  await expect(retry).toBeVisible({ timeout: 20000 });
+  await expect(save).toBeDisabled();
+  await page.unroute(wasmRoute);
+  await retry.click();
+  await expect(save).toBeEnabled({ timeout: 30000 });
+  await expect(retry).toBeHidden();
+  await expect(page.getByRole('main', { name: 'Read-only drawing' })).toBeVisible();
+});
+
+test('browser history switches between snapshots and the workspace', async ({ page, cloud }) => {
+  await open(page);
+  // pushState does not emit a navigation event itself; back and forward do.
+  await page.evaluate(hash => {
+    history.pushState({}, '', hash);
+    history.pushState({}, '', location.pathname);
+  }, validShareHash);
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Read-only snapshot' })).toBeVisible();
+  await expect(page.getByRole('main', { name: 'Read-only drawing' })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole('button', { name: 'New session' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Read-only snapshot' })).toBeHidden();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Read-only snapshot' })).toBeVisible();
 });

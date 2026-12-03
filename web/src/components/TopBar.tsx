@@ -35,6 +35,7 @@ export default function TopBar({ active, storage, storageLoading, vault, onVault
   const exportControl = useRef<HTMLDivElement>(null);
   const shareControl = useRef<HTMLDivElement>(null);
   const shareTrigger = useRef<HTMLButtonElement>(null);
+  const shareFallbackInput = useRef<HTMLInputElement>(null);
   const shareTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tagInput = useRef<HTMLInputElement>(null);
   const canceled = useRef(false);
@@ -95,7 +96,7 @@ export default function TopBar({ active, storage, storageLoading, vault, onVault
       setShareFallback(''); setShareCopied(kind);
       if (shareTimer.current) clearTimeout(shareTimer.current);
       shareTimer.current = setTimeout(() => setShareCopied(''), 2500);
-    } catch { setShareCopied(''); setShareFallback(url); }
+    } catch { setShareCopied(''); setShareFallback(url); requestAnimationFrame(() => { shareFallbackInput.current?.focus(); shareFallbackInput.current?.select(); }); }
   };
   const copySnapshot = async () => {
     if (!active || shareBusy) return;
@@ -122,10 +123,10 @@ export default function TopBar({ active, storage, storageLoading, vault, onVault
       {active && <div className="share-control" ref={shareControl}><button ref={shareTrigger} className="top-action" onClick={() => { setShareOpen(open => !open); setShareFallback(''); setShareMessage(''); }} disabled={busy} aria-label="Share" title="Share" aria-expanded={shareOpen} aria-controls="share-menu"><Share2 size={16}/><span>Share</span></button>{shareOpen && <div className="share-menu" id="share-menu" aria-label="Share drawing">
         <button className="share-primary" disabled={shareBusy} onClick={() => void copySnapshot()}>{shareCopied === 'snapshot' ? <Check size={15}/> : <Copy size={15}/>}<span>{shareBusy ? 'Creating link…' : shareCopied === 'snapshot' ? 'Snapshot link copied' : 'Copy read-only link'}</span></button>
         <p>Anyone with the link can view a read-only snapshot. It won't update when you edit this drawing.</p>
-        {shareUrl && <button disabled={shareBusy} onClick={() => { setShareMessage(''); void copyLink(shareUrl, 'file'); }}>{shareCopied === 'file' ? <Check size={15}/> : <Copy size={15}/>}<span>{shareCopied === 'file' ? 'File link copied' : 'Copy file link'}</span></button>}
+        {shareUrl && <button disabled={shareBusy} onClick={() => void copyLink(shareUrl, 'file')}>{shareCopied === 'file' ? <Check size={15}/> : <Copy size={15}/>}<span>{shareCopied === 'file' ? 'File link copied' : 'Copy file link'}</span></button>}
         {shareCopied && <span className="share-status" role="status">Link copied</span>}
         {shareMessage && <p className="share-warning" role="status">{shareMessage}</p>}
-        {shareFallback && <label className="share-fallback">Copy this link<input aria-label="Drawing link" readOnly value={shareFallback} onFocus={event => event.currentTarget.select()} onClick={event => event.currentTarget.select()} autoFocus/></label>}
+        {shareFallback && <><p className="share-warning" role="status">Clipboard unavailable. Select the link and copy it.</p><label className="share-fallback">Copy this link with Ctrl+C / ⌘C<input ref={shareFallbackInput} aria-label="Drawing link — copy with Ctrl+C or ⌘C" readOnly value={shareFallback} onFocus={event => event.currentTarget.select()} onClick={event => event.currentTarget.select()} autoFocus/></label></>}
         <button onClick={() => { setShareOpen(false); onExport('json'); }}><Download size={15}/> Export .excalidraw</button>
       </div>}</div>}
       {vault.enabled && <button className="top-action vault-header" onClick={onVault} title={vault.unlocked ? "Lock drawchi" : "Unlock drawchi"} aria-label={vault.unlocked ? "Lock drawchi" : "Unlock drawchi"}>{vault.unlocked ? <LockKeyholeOpen size={16}/> : <LockKeyhole size={16}/>}<span>{vault.unlocked ? "Unlocked" : "Locked — Unlock"}</span></button>}

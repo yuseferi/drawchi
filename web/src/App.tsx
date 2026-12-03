@@ -49,22 +49,22 @@ export default function App() {
   const wasm = useGoWasm();
   const { api, error: wasmError } = wasm;
   const [shareHash, setShareHash] = useState(() => isShareHash(window.location.hash) ? window.location.hash : '');
+  const shareHashRef = useRef(shareHash);
+  shareHashRef.current = shareHash;
   const [workspaceReady, setWorkspaceReady] = useState(false);
   const workspaceRef = useRef<HTMLElement>(null);
   const returnFocus = useRef(false);
   useEffect(() => {
     const change = () => setShareHash(isShareHash(window.location.hash) ? window.location.hash : '');
     window.addEventListener('hashchange', change);
-    return () => window.removeEventListener('hashchange', change);
+    window.addEventListener('popstate', change);
+    return () => { window.removeEventListener('hashchange', change); window.removeEventListener('popstate', change); };
   }, []);
   const openWorkspace = useCallback(() => {
     if (isShareHash(window.location.hash)) window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
     returnFocus.current = true;
     setShareHash('');
   }, []);
-  useEffect(() => {
-    if (!shareHash && api && returnFocus.current) { workspaceRef.current?.focus(); returnFocus.current = false; }
-  }, [shareHash, api]);
   const progress = (wasm as typeof wasm & { progress?: number }).progress;
   const [excalidrawAPI, setExcalidrawAPI] = useState<ExcalidrawImperativeAPI | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -125,11 +125,27 @@ export default function App() {
   const [tagFocus, setTagFocus] = useState(0);
   const [active, setActive] = useState<Session | null>(null);
   const [sceneKey, setSceneKey] = useState(0);
+  useEffect(() => {
+    const workspace = workspaceRef.current;
+    if (shareHash || !api || !returnFocus.current || !workspace) return;
+    if (!active) { workspace.focus(); returnFocus.current = false; return; }
+    const focusCanvas = () => {
+      const canvas = workspace.querySelector<HTMLCanvasElement>('.excalidraw canvas.interactive');
+      if (!canvas) return false;
+      if (!canvas.hasAttribute('tabindex')) canvas.tabIndex = -1;
+      if (!canvas.hasAttribute('aria-label')) canvas.setAttribute('aria-label', 'Drawing canvas');
+      canvas.focus(); returnFocus.current = false; return true;
+    };
+    if (focusCanvas()) return;
+    const observer = new MutationObserver(() => { if (focusCanvas()) observer.disconnect(); });
+    observer.observe(workspace, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [shareHash, api, active?.id, sceneKey]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [accountsLoaded, setAccountsLoaded] = useState(false);
   const [accountsAvailable, setAccountsAvailable] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
-  useEffect(() => { if (accounts.some(a => a.provider === 'gdrive')) void prepareGoogle().then(() => setGoogleReady(true)).catch(() => setGoogleReady(false)); }, [accounts]);
+  useEffect(() => { if (!shareHash && accounts.some(a => a.provider === 'gdrive')) void prepareGoogle().then(() => setGoogleReady(true)).catch(() => setGoogleReady(false)); }, [accounts, shareHash]);
   const [vault, setVault] = useState<VaultStatus>({ enabled: false, unlocked: false });
   const [unlockOpen, setUnlockOpen] = useState(false);
   const unlockWork = useRef<(() => Promise<void>) | undefined>(undefined);
@@ -310,7 +326,7 @@ export default function App() {
     catch (e) { const issue = e as { accountId?: string; code?: string }; const id = issue?.accountId; if (issue?.code === 'locked' && !attempted) { openUnlock(async () => { try { await work(); } catch (error) { showError(error); } }); } else if (id && !attempted) { setRetry({ accountId: id, work, attempted: false }); setNotice({ text: 'Google Drive needs your permission again.', error: true }); } else { setRetry(null); showError(e); } return false; }
     finally { setBusy(false); }
   };
-  useEffect(() => { refreshRemote(); return () => { libraryGeneration.current++; }; }, [refreshRemote]);
+  useEffect(() => { if (shareHash) return; refreshRemote(); return () => { libraryGeneration.current++; }; }, [refreshRemote, shareHash]);
   const activate = (session: Session) => { setActive(session); setSceneKey((n) => n + 1); localStorage.setItem(ACTIVE_KEY, session.id); };
   const requestReplace = async (id: string, run: () => Promise<void>) => {
     if (!(await flush(true))) return;
@@ -464,6 +480,7 @@ export default function App() {
     let failed = false;
     let nextDue = Infinity;
     for (const entry of list) {
+      if (shareHashRef.current) { setQueuePending(true); break; }
       if (!onlineRef.current || !navigator.onLine) break;
       if (entry.location.provider === 'browser' || !['modified', 'local'].includes(entry.syncStatus)) continue;
       const due = queueDue.current.get(entry.id) || 0;
@@ -473,6 +490,7 @@ export default function App() {
         const current = dataOrThrow(await api.loadSession(entry.id));
         if (!current || current.location.provider === 'browser' || !['modified', 'local'].includes(current.syncStatus)) continue;
         if (storageState(current.location, freshAccounts) !== 'ok' || (current.location.encrypted && vault.enabled && !vault.unlocked)) continue;
+        if (shareHashRef.current) { setQueuePending(true); break; }
         await sync(current.id, current.location.accountId, 'push', true, () => { count++; }, true);
         queueDue.current.delete(current.id);
       } catch { failed = true; }
@@ -488,17 +506,17 @@ export default function App() {
     previousOnline.current = online;
   }, [online, settings.autoSync]);
   useEffect(() => {
-    if (!queuePending || queueRunning.current || !api || !accountsLoaded || busy || !online) return;
+    if (shareHash || !queuePending || queueRunning.current || !api || !accountsLoaded || busy || !online) return;
     if (!settings.autoSync) { queueRequested.current = false; setQueuePending(false); return; }
     queueRunning.current = true;
     queueRequested.current = false;
     setQueuePending(false);
     setBusy(true);
     void drainOfflineQueue().catch(showError).finally(() => { queueRunning.current = false; setBusy(false); });
-  }, [queuePending, api, accountsLoaded, busy, online, settings.autoSync]);
+  }, [shareHash, queuePending, api, accountsLoaded, busy, online, settings.autoSync]);
 
   useEffect(() => {
-    if (!api || !active || !settings.autoSync || !accountsAvailable || storageState(active.location, accounts) !== 'ok' || (active.location.encrypted && vault.enabled && !vault.unlocked)) return;
+    if (shareHash || !api || !active || !settings.autoSync || !accountsAvailable || storageState(active.location, accounts) !== 'ok' || (active.location.encrypted && vault.enabled && !vault.unlocked)) return;
     if (active.syncStatus === 'conflict') { if (!conflictShown.current.has(active.id)) { conflictShown.current.add(active.id); setConflict({ id: active.id, title: active.title, accountId: active.location.accountId, provider: active.location.provider, info: { remoteRev: '', remoteModifiedAt: '', remoteWebUrl: active.location.webUrl } }); } return; }
     if (!['modified', 'local'].includes(active.syncStatus) || !online || busy || syncing || queueRequested.current || queueRunning.current) return;
     const id = active.id; const accountId = active.location.accountId;
@@ -511,9 +529,9 @@ export default function App() {
       });
     }, Math.max(0, delay - (Date.now() - lastEditAt.current)));
     return () => clearTimeout(timeout);
-  }, [api, active?.id, active?.syncStatus, active?.location.accountId, active?.location.provider, active?.location.encrypted, settings.autoSync, settings.autoSyncDelaySec, online, busy, syncing, editSerial, accounts, accountsAvailable, vault]);
+  }, [shareHash, api, active?.id, active?.syncStatus, active?.location.accountId, active?.location.provider, active?.location.encrypted, settings.autoSync, settings.autoSyncDelaySec, online, busy, syncing, editSerial, accounts, accountsAvailable, vault]);
 
-  if (shareHash) return <SharedView key={shareHash} hash={shareHash} theme={effectiveTheme} ready={!!api && workspaceReady && !busy} engineError={!!wasmError} onOpen={openWorkspace} onSave={async scene => {
+  if (shareHash) return <SharedView key={shareHash} hash={shareHash} theme={effectiveTheme} ready={!!api && workspaceReady && !busy} engineError={!!wasmError} onRetry={wasm.retry} onOpen={openWorkspace} onSave={async scene => {
     if (!api || !workspaceReady) throw new Error('Workspace is not ready.');
     if (!(await flush(true))) throw new Error('Could not save previous changes.');
     const created = dataOrThrow(await api.createSession('Shared snapshot'));

@@ -332,6 +332,29 @@ test('Drive wizard saves at My Drive top level after selecting another folder', 
   expect([...cloud.drive.values()][0].parents).toEqual(['root']);
 });
 
+test('storage settings show reconnect only when a Drive account needs authentication', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  const wizard = await openDriveAccountStep(page);
+  await wizard.getByRole('button', { name: 'Continue with Google' }).click();
+  await expect(wizard.getByText('Connected', { exact: true })).toBeVisible();
+  await wizard.getByRole('button', { name: 'Close wizard' }).click();
+  await page.getByRole('button', { name: 'Storage settings', exact: true }).click();
+  let settings = page.getByRole('dialog', { name: 'Storage' });
+  let account = settings.locator('.account-row').filter({ hasText: 'alice@example.test' });
+  await expect(account.getByText('Connected', { exact: true })).toBeVisible();
+  await expect(account.getByRole('button', { name: 'Reconnect', exact: true })).toHaveCount(0);
+  await expect(account.getByRole('button', { name: 'Disconnect Alice' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Storage settings', exact: true }).click();
+  settings = page.getByRole('dialog', { name: 'Storage' });
+  account = settings.locator('.account-row').filter({ hasText: 'alice@example.test' });
+  await expect(account.getByText('Sign in again')).toBeVisible();
+  await expect(account.getByRole('button', { name: 'Reconnect', exact: true })).toBeEnabled();
+  await account.getByRole('button', { name: 'Reconnect', exact: true }).click();
+  await expect(account.getByText('Connected', { exact: true })).toBeVisible();
+  await expect(account.getByRole('button', { name: 'Reconnect', exact: true })).toHaveCount(0);
+});
+
 test('Drive wizard reconnects a saved account directly from the account step', async ({ page, cloud }) => {
   await open(page); await create(page);
   const firstVisit = await openDriveAccountStep(page);

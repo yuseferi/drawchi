@@ -168,6 +168,7 @@ export interface ImportSummary {
   added: number; // new sessions created
   updated: number; // existing sessions (same id) replaced because the backup copy is newer (merge) or mode replace
   skipped: number; // existing sessions kept because they are newer than the backup copy (merge)
+  deleted: number; // existing sessions removed by replace
   accounts: number; // github accounts restored (only if the backup contained accounts)
 }
 
@@ -298,6 +299,8 @@ export interface DrawchiAPI {
   // modes only if the backup's defaultLocation account exists (else defaultLocation = null).
   // Locations pointing at accounts that don't exist after import are kept as-is (UI shows "Fix storage").
   // Rejects unknown format/version with code invalid_input.
+  previewBackup(backupJSON: string, mode: "merge" | "replace"): Promise<Result<ImportSummary & { token: string; empty: boolean }>>;
+  importBackupReviewed(backupJSON: string, mode: "merge" | "replace", token: string): Promise<Result<ImportSummary>>;
   importBackup(backupJSON: string, mode: "merge" | "replace"): Promise<Result<ImportSummary>>;
 
   // ── Search & thumbnails ─────────────────────────────────────────────────────

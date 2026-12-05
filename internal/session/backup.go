@@ -1,6 +1,7 @@
 package session
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -67,6 +68,7 @@ type ImportSummary struct {
 	Updated  int `json:"updated"`
 	Skipped  int `json:"skipped"`
 	Accounts int `json:"accounts"`
+	Deleted  int `json:"deleted"`
 }
 
 func (m *Manager) ExportSessions() ([]BackupSession, error) {
@@ -90,15 +92,8 @@ func (m *Manager) ExportSessions() ([]BackupSession, error) {
 	return out, nil
 }
 
-// ImportSessions prepares the complete index before committing it, rolling back
-// scene writes on failure. Invalid entries are skipped independently.
-func (m *Manager) ImportSessions(input []BackupSession, replace bool) (ImportSummary, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	old, err := m.index()
-	if err != nil {
-		return ImportSummary{}, err
-	}
+// planImport is shared by preview and import so their validation and counts agree.
+func planImport(old []Meta, input []BackupSession, replace bool) ([]Meta, map[string]string, ImportSummary, error) {
 	oldByID := make(map[string]Meta, len(old))
 	for _, v := range old {
 		oldByID[v.ID] = v
@@ -122,7 +117,7 @@ func (m *Manager) ImportSessions(input []BackupSession, replace bool) (ImportSum
 			// Replace deletes everything not in the backup, so it must be all-or-nothing:
 			// a damaged backup must never wipe the workspace.
 			if replace {
-				return ImportSummary{}, fmt.Errorf("the backup contains an invalid or duplicate drawing (%q); nothing was replaced: %w", v.Meta.ID, provider.ErrInvalidInput)
+				return nil, nil, ImportSummary{}, fmt.Errorf("the backup contains an invalid or duplicate drawing (%q); nothing was replaced: %w", v.Meta.ID, provider.ErrInvalidInput)
 			}
 			summary.Skipped++
 			continue
@@ -150,6 +145,47 @@ func (m *Manager) ImportSessions(input []BackupSession, replace bool) (ImportSum
 			items = append(items, v.Meta)
 		}
 		writes[v.Meta.ID] = v.SceneJSON
+	}
+	if replace {
+		for _, v := range old {
+			if _, ok := writes[v.ID]; !ok {
+				summary.Deleted++
+			}
+		}
+	}
+	return items, writes, summary, nil
+}
+
+// PreviewImport validates drawings and returns a fingerprint of the current session index.
+func (m *Manager) PreviewImport(input []BackupSession, replace bool) (ImportSummary, string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	old, err := m.index()
+	if err != nil {
+		return ImportSummary{}, "", err
+	}
+	_, _, summary, err := planImport(old, input, replace)
+	if err != nil {
+		return ImportSummary{}, "", err
+	}
+	raw, err := json.Marshal(old)
+	if err != nil {
+		return ImportSummary{}, "", err
+	}
+	return summary, fmt.Sprintf("%x", sha256.Sum256(raw)), nil
+}
+
+// ImportSessions prepares the complete index before committing it, rolling back scene writes on failure.
+func (m *Manager) ImportSessions(input []BackupSession, replace bool) (ImportSummary, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	old, err := m.index()
+	if err != nil {
+		return ImportSummary{}, err
+	}
+	items, writes, summary, err := planImport(old, input, replace)
+	if err != nil {
+		return ImportSummary{}, err
 	}
 	// Save old scenes before any mutation, allowing rollback on storage failure.
 	original := make(map[string]string, len(writes))

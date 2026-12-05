@@ -521,10 +521,33 @@ test('backup ZIP contains backup.json and merge restore adds a session', async (
   const backup = JSON.parse(execFileSync('unzip', ['-p', path!, 'backup.json'], { encoding: 'utf8' }));
   backup.sessions[0].meta.id = 'imported-session'; backup.sessions[0].meta.title = 'Restored drawing';
   await settings.getByLabel('Restore from backup…').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
-  await settings.getByRole('button', { name: 'Restore backup' }).click();
+  await settings.getByRole('button', { name: 'Review backup' }).click();
+  await settings.getByRole('button', { name: 'Confirm restore' }).click();
   await expect(settings.getByText(/Restore complete: 1 added/)).toBeVisible();
   await settings.getByRole('button', { name: 'Close settings' }).click();
   await expect(page.getByRole('button', { name: /Restored drawing/ }).first()).toBeVisible();
+});
+
+test('backup replace rejects missing sessions and reviews an empty backup', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  const backup = await page.evaluate(async () => (await (window as any).drawchi.exportBackup(false)).data);
+  await page.getByRole('button', { name: 'Storage settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Storage' });
+  await settings.getByRole('combobox', { name: /Restore mode/ }).selectOption('replace');
+  const { sessions, ...missing } = backup;
+  await settings.getByLabel('Restore from backup…').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(missing)) });
+  await settings.getByRole('button', { name: 'Review backup' }).click();
+  await expect(settings.getByRole('alert')).toContainText('sessions must be an array');
+  await expect.poll(async () => page.evaluate(async () => (await (window as any).drawchi.listSessions()).data.length)).toBe(1);
+  backup.sessions = [];
+  await settings.getByLabel('Restore from backup…').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+  await settings.getByRole('button', { name: 'Review backup' }).click();
+  await expect(settings.getByText('This will delete 1 local drawing. This cannot be undone.')).toBeVisible();
+  await settings.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect.poll(async () => page.evaluate(async () => (await (window as any).drawchi.listSessions()).data.length)).toBe(1);
+  await settings.getByRole('button', { name: 'Review backup' }).click();
+  await settings.getByRole('button', { name: 'Confirm restore' }).click();
+  await expect.poll(async () => page.evaluate(async () => (await (window as any).drawchi.listSessions()).data.length)).toBe(0);
 });
 
 test('command palette finds text inside a drawing', async ({ page, cloud }) => {

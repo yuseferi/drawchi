@@ -321,6 +321,20 @@ func main() {
 		}
 		return w.ExportBackup(v[0].Bool(), version)
 	})
+	add("previewBackup", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 2)
+		if e != nil {
+			return nil, e
+		}
+		return w.PreviewBackup(s[0], s[1])
+	})
+	add("importBackupReviewed", func(_ context.Context, v []js.Value) (any, error) {
+		s, e := args(v, 3)
+		if e != nil {
+			return nil, e
+		}
+		return w.ImportBackupReviewed(s[0], s[1], s[2])
+	})
 	add("importBackup", func(_ context.Context, v []js.Value) (any, error) {
 		s, e := args(v, 2)
 		if e != nil {

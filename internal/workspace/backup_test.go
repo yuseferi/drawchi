@@ -107,3 +107,76 @@ func TestBackupLibrary(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestBackupReplacePreflight(t *testing.T) {
+	kv := session.NewMemoryStore()
+	m := session.NewManager(kv, kv)
+	w := New(kv, m, accounts.New(kv, nil, nil))
+	original, err := m.Create("keep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := w.ExportBackup(false, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Accounts = []accounts.BackupAccount{{ID: "new-account", Provider: "github", Login: "new", Token: "token"}}
+	raw, _ := json.Marshal(b)
+	var object map[string]any
+	if err = json.Unmarshal(raw, &object); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []any{nil, "not an array", map[string]any{}} {
+		object["sessions"] = value
+		invalidRaw, _ := json.Marshal(object)
+		if _, err := w.ImportBackup(string(invalidRaw), "replace"); err == nil {
+			t.Fatalf("accepted sessions=%v", value)
+		}
+	}
+	delete(object, "sessions")
+	invalidRaw, _ := json.Marshal(object)
+	if _, err := w.ImportBackup(string(invalidRaw), "replace"); err == nil {
+		t.Fatal("accepted missing sessions")
+	}
+	b.Sessions[0].SceneJSON = "broken"
+	invalidRaw, _ = json.Marshal(b)
+	if _, err := w.ImportBackup(string(invalidRaw), "replace"); err == nil {
+		t.Fatal("accepted broken drawing")
+	}
+	ids, err := w.Accounts.IDs()
+	if err != nil || len(ids) != 0 {
+		t.Fatalf("accounts changed: %v %v", ids, err)
+	}
+	items, err := m.List()
+	if err != nil || len(items) != 1 || items[0].ID != original.ID {
+		t.Fatalf("drawings changed: %v %v", items, err)
+	}
+	b.Sessions = []session.BackupSession{}
+	raw, _ = json.Marshal(b)
+	preview, err := w.PreviewBackup(string(raw), "replace")
+	if err != nil || preview.Deleted != 1 || !preview.Empty {
+		t.Fatalf("preview: %+v %v", preview, err)
+	}
+	if _, err = m.Create("new"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = w.ImportBackupReviewed(string(raw), "replace", preview.Token); err == nil {
+		t.Fatal("accepted outdated review")
+	}
+	ids, err = w.Accounts.IDs()
+	if err != nil || len(ids) != 0 {
+		t.Fatalf("accounts changed: %v %v", ids, err)
+	}
+	preview, err = w.PreviewBackup(string(raw), "replace")
+	if err != nil || preview.Deleted != 2 {
+		t.Fatalf("preview: %+v %v", preview, err)
+	}
+	result, err := w.ImportBackupReviewed(string(raw), "replace", preview.Token)
+	if err != nil || result.Deleted != 2 {
+		t.Fatalf("restore: %+v %v", result, err)
+	}
+	items, err = m.List()
+	if err != nil || len(items) != 0 {
+		t.Fatalf("drawings: %v %v", items, err)
+	}
+}

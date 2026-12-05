@@ -10,6 +10,7 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Fixed
 
+- **Drive folder explorer.** Use compact folder labels and create folders inline from the location bar.
 - **Save to wizard.** Remove the divider above the navigation buttons on every step.
 
 - **Google Drive folders.** Browse My Drive and shared drives, create folders, and move folders to trash from the folder explorer. Google Drive now requests full Drive access.

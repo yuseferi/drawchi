@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Folder, Trash2 } from 'lucide-react';
+import { Folder, Plus, Trash2 } from 'lucide-react';
 import { driveRequest } from '../google';
 
 type FolderItem = { id: string; name: string; capabilities?: { canTrash?: boolean; canAddChildren?: boolean } };
@@ -13,8 +13,10 @@ export default function DriveExplorer({ accountId, onSelect, onCancel, onAuthReq
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [name, setName] = useState('');
+  const [creating, setCreating] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const sequence = useRef(0);
+  const submitting = useRef(false);
   const current = path.at(-1)!;
   const listingDrives = tab === 'shared' && path.length === 0;
 
@@ -47,18 +49,38 @@ export default function DriveExplorer({ accountId, onSelect, onCancel, onAuthReq
     catch (e) { const issue = e as { code?: string; message?: string }; if (issue.code === 'auth_required') onAuthRequired(); else setError(issue.message || String(e)); }
     finally { setBusy(false); }
   };
+  const createFolder = () => {
+    const folderName = name.trim();
+    if (submitting.current) return;
+    if (!folderName) { setCreating(false); setName(''); return; }
+    submitting.current = true;
+    void action(async () => {
+      await driveRequest(accountId, 'files?supportsAllDrives=true&fields=id,name', { method: 'POST', body: JSON.stringify({ name: folderName, mimeType: 'application/vnd.google-apps.folder', parents: [current.id] }) });
+      setName('');
+      setCreating(false);
+    }).finally(() => { submitting.current = false; });
+  };
   return <section className="drive-explorer" aria-label="Google Drive folders">
     <div className="drive-tabs" role="tablist" aria-label="Drive location">
       <button role="tab" aria-selected={tab === 'my'} onClick={() => { setTab('my'); setPath([root]); }}>My Drive</button>
       <button role="tab" aria-selected={tab === 'shared'} onClick={() => { setTab('shared'); setPath([]); }}>Shared drives</button>
     </div>
-    <nav className="drive-breadcrumbs" aria-label="Current folder">
-      {tab === 'shared' && <button onClick={() => setPath([])}>Shared drives</button>}
-      {path.map((folder, i) => <span key={folder.id}><span aria-hidden="true"> / </span><button onClick={() => setPath(path.slice(0, i + 1))}>{folder.name}</button></span>)}
-    </nav>
+    <div className="drive-location-row">
+      <nav className="drive-breadcrumbs" aria-label="Current folder">
+        {tab === 'shared' && <button onClick={() => setPath([])}>Shared drives</button>}
+        {path.map((folder, i) => <span key={folder.id}><span aria-hidden="true"> / </span><button onClick={() => setPath(path.slice(0, i + 1))}>{folder.name}</button></span>)}
+      </nav>
+      {!listingDrives && <button type="button" className="icon-button" aria-label="New folder" title="New folder" disabled={busy || creating} onClick={() => { setError(''); setName(''); setCreating(true); }}><Plus size={18}/></button>}
+    </div>
     <div className="drive-folder-list" aria-live="polite">
       {busy && <p>Loading…</p>}
-      {!busy && !items.length && <p>No folders found.</p>}
+      {!busy && !items.length && !creating && <p>No folders found.</p>}
+      {creating && <form className="drive-folder-row drive-new-folder" onSubmit={e => { e.preventDefault(); createFolder(); }}>
+        <Folder size={17}/>
+        <input aria-label="Folder name" autoFocus maxLength={255} value={name} disabled={busy} onChange={e => setName(e.target.value)} onBlur={createFolder} onKeyDown={e => {
+          if (e.key === 'Escape') { e.stopPropagation(); setCreating(false); setName(''); }
+        }}/>
+      </form>}
       {items.map(item => <div className="drive-folder-row" key={item.id}>
         <button className="drive-folder-open" disabled={busy} onClick={() => setPath([...path, { id: item.id, name: item.name }])}><Folder size={17}/>{item.name}</button>
         {!listingDrives && item.capabilities?.canTrash && <button className="icon-button" disabled={busy} aria-label={`Move ${item.name} to trash`} title="Move to trash" onClick={() => {
@@ -66,9 +88,6 @@ export default function DriveExplorer({ accountId, onSelect, onCancel, onAuthReq
         }}><Trash2 size={16}/></button>}
       </div>)}
     </div>
-    {!listingDrives && <form className="drive-create" onSubmit={e => { e.preventDefault(); const folderName = name.trim(); if (!folderName) return; void action(async () => {
-      await driveRequest(accountId, 'files?supportsAllDrives=true&fields=id,name', { method: 'POST', body: JSON.stringify({ name: folderName, mimeType: 'application/vnd.google-apps.folder', parents: [current.id] }) }); setName('');
-    }); }}><label htmlFor="drive-new-folder">New folder</label><div className="inline-field"><input id="drive-new-folder" value={name} onChange={e => setName(e.target.value)} placeholder="Folder name" maxLength={255}/><button className="button button-light" disabled={busy || !name.trim()}>Create</button></div></form>}
     {error && <div className="form-feedback error" role="alert">{error}</div>}
     <div className="drive-explorer-actions"><button className="button button-light" disabled={busy} onClick={onCancel}>Cancel</button><button className="button button-dark" disabled={busy || listingDrives} onClick={() => onSelect(current)}>Select folder</button></div>
   </section>;

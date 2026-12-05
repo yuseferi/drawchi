@@ -495,8 +495,15 @@ test('Drive wizard can create a new folder and saves into it', async ({ page, cl
   await dialog.getByRole('button', { name: 'Continue with Google' }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: /Choose folder in Drive/ }).click();
-  await dialog.getByLabel('New folder').fill('Team diagrams');
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  await dialog.getByRole('button', { name: 'New folder' }).click();
+  await expect(dialog.getByLabel('Folder name')).toBeFocused();
+  await dialog.getByLabel('Folder name').fill('Cancelled');
+  await dialog.getByLabel('Folder name').press('Escape');
+  await expect(dialog.getByLabel('Folder name')).toHaveCount(0);
+  expect(cloud.folders.some(folder => folder.name === 'Cancelled')).toBe(false);
+  await dialog.getByRole('button', { name: 'New folder' }).click();
+  await dialog.getByLabel('Folder name').fill('Team diagrams');
+  await dialog.getByLabel('Folder name').press('Enter');
   await dialog.getByRole('button', { name: 'Team diagrams', exact: true }).click();
   await dialog.getByRole('button', { name: 'Select folder' }).click();
   await expect(dialog.locator('.folder-preview')).toContainText('Team diagrams');

@@ -86,7 +86,7 @@ await dialog.getByRole('button', { name: 'Next' }).click();
 await dialog.getByRole('button', { name: /diagrams/ }).click();
 await dialog.getByRole('button', { name: 'Next' }).click();
 await dialog.getByRole('button', { name: 'Next' }).click();
-await dialog.getByRole('button', { name: 'Save here' }).click();
+await dialog.getByRole('button', { name: 'Save', exact: true }).click();
 await page.locator('header').getByText('Synced').waitFor();
 
 const shape = async (x, y, w, h, label) => {

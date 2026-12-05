@@ -102,7 +102,7 @@ test('mobile GitHub saving exposes sync and history', async ({ page, cloud }) =>
   await dialog.getByRole('button', { name: /diagrams/ }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
-  await dialog.getByRole('button', { name: 'Save here' }).click();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sync', exact: true })).toBeVisible();
   await expect.poll(() => cloud.puts).toBe(1);
   const header = page.locator('header');

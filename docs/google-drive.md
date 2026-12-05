@@ -10,7 +10,7 @@ page.
 2. Click **Continue with Google**, pick your account, and allow access. drawchi asks for
    full Google Drive access (`drive`) so the folder explorer can browse, create, and move folders to trash in My Drive and shared drives.
 3. Select the current folder to open the folder explorer. Browse My Drive or shared drives, create folders, move permitted folders to trash, and select the destination.
-4. Accept or edit the file name, then click **Save here**.
+4. Accept or edit the file name, then click **Save**.
 
 The header chip then shows `Drive › <folder> › <name>`, and **Sync** saves new versions.
 Like GitHub, a save never overwrites a version someone else changed in the meantime. You'll

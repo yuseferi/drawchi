@@ -10,6 +10,8 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Fixed
 
+- **Save to wizard.** Use “Save” for the final action.
+
 - **Encryption setup.** Make the unavailable encryption option clear and provide a prominent setup action.
 
 - **Google Drive reconnect.** Place the reconnect action alongside its message in the save wizard.

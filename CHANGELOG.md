@@ -10,6 +10,8 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Fixed
 
+- **Google Drive account step.** Remove the divider above the navigation buttons.
+
 - **Google Drive folders.** Browse My Drive and shared drives, create folders, and move folders to trash from the folder explorer. Google Drive now requests full Drive access.
 
 - **Save to Google Drive.** Reconnect or disconnect a saved account from the account step. The folder

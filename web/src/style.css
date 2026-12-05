@@ -261,3 +261,5 @@ button:focus-visible,input:focus-visible,[role=button]:focus-visible{outline:2px
 .drive-breadcrumbs{padding:10px 14px;overflow-wrap:anywhere;color:var(--text-muted)}.drive-breadcrumbs button{border:0;background:none;color:var(--accent);padding:3px;font-size:12px}.drive-breadcrumbs span:first-child>span{display:none}
 .drive-folder-list{min-height:120px;max-height:230px;overflow:auto;border-top:1px solid var(--surface-border);border-bottom:1px solid var(--surface-border)}.drive-folder-list p{padding:8px 14px;color:var(--text-muted);font-size:12px}.drive-folder-row{display:flex;align-items:center;padding-right:10px}.drive-folder-row:hover{background:var(--surface-soft)}.drive-folder-open{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:12px 14px;border:0;background:none;color:var(--text);text-align:left;overflow-wrap:anywhere}
 .drive-create{padding:14px}.drive-create label{display:block;margin-bottom:8px;font-size:12px;font-weight:700}.drive-explorer .form-feedback{margin:0 14px}.drive-explorer-actions{display:flex;justify-content:flex-end;gap:8px;padding:14px}
+
+.storage-modal .drive-account-actions{border-top:0}

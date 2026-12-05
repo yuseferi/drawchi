@@ -89,6 +89,54 @@ test('GitHub wizard saves a new drawing', async ({ page, cloud }) => {
   expect(cloud.puts).toBe(1); expect(cloud.files.size).toBe(1);
 });
 
+test('location and export menus close with Escape and return focus', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  const location = page.locator('.location-chip');
+  await location.click();
+  await expect(page.locator('#location-menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#location-menu')).toHaveCount(0);
+  await expect(location).toBeFocused();
+  await location.click();
+  await page.getByRole('button', { name: 'Change location…' }).click();
+  await expect(page.getByRole('dialog', { name: 'Where should this drawing live?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close wizard' }).click();
+  const exportButton = page.getByRole('button', { name: 'Export', exact: true });
+  await exportButton.click();
+  await expect(page.locator('#export-menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#export-menu')).toHaveCount(0);
+  await expect(exportButton).toBeFocused();
+});
+
+test('storage dropdowns remain usable and persist their settings', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  await page.getByRole('button', { name: 'Storage settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Storage' });
+  const delay = settings.getByRole('combobox', { name: /Sync after/ });
+  const automaticSync = settings.getByRole('checkbox', { name: /Sync automatically/ });
+  await expect(automaticSync).not.toBeChecked();
+  await expect(delay).toHaveCount(0);
+  await expect(settings.getByText('Sync after')).toHaveCount(0);
+  await automaticSync.check();
+  await expect(delay).toBeVisible();
+  await delay.selectOption('60');
+  await automaticSync.uncheck();
+  await expect(delay).toHaveCount(0);
+  await expect(settings.getByText('Sync after')).toHaveCount(0);
+  await automaticSync.check();
+  await expect(delay).toHaveValue('60');
+  await settings.getByRole('combobox', { name: /Save a preview image/ }).selectOption('svg');
+  await settings.getByRole('combobox', { name: /Theme/ }).selectOption('dark');
+  await settings.getByRole('combobox', { name: /Restore mode/ }).selectOption('replace');
+  await expect(settings.getByRole('combobox', { name: /Restore mode/ })).toHaveValue('replace');
+  await settings.getByRole('button', { name: 'Close settings' }).click();
+  await page.getByRole('button', { name: 'Storage settings', exact: true }).click();
+  await expect(settings.getByRole('combobox', { name: /Sync after/ })).toHaveValue('60');
+  await expect(settings.getByRole('combobox', { name: /Save a preview image/ })).toHaveValue('svg');
+  await expect(settings.getByRole('combobox', { name: /Theme/ })).toHaveValue('dark');
+});
+
 test('share: local export and copied GitHub link', async ({ page, context, cloud }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await open(page);

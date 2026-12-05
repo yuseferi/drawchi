@@ -10,6 +10,9 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Fixed
 
+- **Dropdown controls.** Align select and storage-location indicators with consistent spacing.
+- **Sync after.** Show the delay setting only when automatic sync is enabled.
+
 - **Canvas deletion.** Keep the editor stable when deleting shapes in the development build.
 
 - **Save to wizard.** Use “Save” for the final action.

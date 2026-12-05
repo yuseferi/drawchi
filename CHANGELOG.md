@@ -10,6 +10,8 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Fixed
 
+- **Google Drive save flow.** Choose encryption and save directly from the file name step.
+
 - **Save file names.** Add the `.excalidraw` extension automatically when saving.
 - **Drive folder explorer.** Use compact folder labels and create folders inline from the location bar.
 - **Save to wizard.** Remove the divider above the navigation buttons on every step.

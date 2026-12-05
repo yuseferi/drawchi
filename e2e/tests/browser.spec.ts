@@ -187,18 +187,37 @@ test('Drive wizard saves to a folder picked from My Drive', async ({ page, cloud
   await expect(dialog.locator('.folder-preview')).toContainText('Diagrams');
   await dialog.getByRole('button', { name: 'Next' }).click();
   await expect(dialog.getByLabel('File name')).toHaveValue('untitled-drawing');
-  await dialog.getByLabel('File name').fill('My drawing.EXCALIDRAW');
-  await dialog.getByRole('button', { name: 'Next' }).click();
-  await expect(dialog.locator('.review-value').getByText('My drawing', { exact: true })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Change file' }).click();
-  await expect(dialog.getByLabel('File name')).toHaveValue('My drawing');
-  await dialog.getByLabel('File name').fill('Final drawing');
-  await dialog.getByRole('button', { name: 'Next' }).click();
-  await expect(dialog.locator('.review-value').getByText('Final drawing', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('STEP 4 OF 4')).toBeVisible();
+  await expect(dialog.getByLabel('Encrypt this drawing')).toBeVisible();
+  await dialog.getByLabel('File name').fill('Final drawing.EXCALIDRAW');
   await dialog.getByRole('button', { name: 'Save here' }).click();
   await expect(page.locator('header').getByText('Synced')).toBeVisible();
   expect([...cloud.drive.values()][0].parents).toEqual(['folder1']);
   expect([...cloud.drive.values()][0].name).toBe('Final drawing.excalidraw');
+});
+
+test('Drive wizard saves an encrypted drawing from the name step', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  await page.getByRole('button', { name: 'Storage settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Storage' });
+  await settings.getByRole('button', { name: 'Enable', exact: true }).click();
+  await settings.getByLabel('New passphrase').fill('correct horse battery staple');
+  await settings.getByLabel('Confirm passphrase').fill('correct horse battery staple');
+  await settings.getByLabel("I understand a forgotten passphrase can't be recovered").check();
+  await settings.getByRole('button', { name: 'Enable encryption' }).click();
+  await expect(settings.getByText('Enabled · Unlocked')).toBeVisible({ timeout: 15000 });
+  await settings.getByRole('button', { name: 'Close settings' }).click();
+  const dialog = await openDriveAccountStep(page);
+  await dialog.getByRole('button', { name: 'Continue with Google' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByLabel('File name').fill('private');
+  await dialog.getByLabel('Encrypt this drawing').check();
+  await dialog.getByRole('button', { name: 'Save here' }).click();
+  await expect(page.locator('header').getByText('Synced')).toBeVisible({ timeout: 20000 });
+  const saved = [...cloud.drive.values()][0];
+  expect(saved.name).toBe('private.excalidraw.enc');
+  expect(JSON.parse(saved.content).type).toBe('drawvault-encrypted');
 });
 
 test('Drive wizard saves at My Drive top level after selecting another folder', async ({ page, cloud }) => {
@@ -215,7 +234,6 @@ test('Drive wizard saves at My Drive top level after selecting another folder', 
   await expect(dialog.locator('.folder-preview')).toContainText('Diagrams');
   await dialog.locator('.folder-preview').getByRole('button', { name: 'My Drive' }).click();
   await expect(dialog.locator('.folder-preview')).toHaveText('My Drive');
-  await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: 'Save here' }).click();
   await expect(page.locator('header').getByText('Synced')).toBeVisible();
@@ -258,7 +276,7 @@ test('Drive wizard disconnects immediately and keeps linked drawings', async ({ 
   await open(page); await create(page);
   const firstVisit = await openDriveAccountStep(page);
   await firstVisit.getByRole('button', { name: 'Continue with Google' }).click();
-  for (let i = 0; i < 3; i++) await firstVisit.getByRole('button', { name: 'Next' }).click();
+  for (let i = 0; i < 2; i++) await firstVisit.getByRole('button', { name: 'Next' }).click();
   await firstVisit.getByRole('button', { name: 'Save here' }).click();
   await expect(page.locator('header').getByText('Synced')).toBeVisible();
   const file = [...cloud.drive.values()][0];
@@ -517,7 +535,6 @@ test('Drive wizard can create a new folder and saves into it', async ({ page, cl
   await dialog.getByRole('button', { name: 'Select folder' }).click();
   await expect(dialog.locator('.folder-preview')).toContainText('Team diagrams');
   expect(cloud.folders).toContainEqual(expect.objectContaining({ name: 'Team diagrams', parents: ['root'] }));
-  await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: 'Save here' }).click();
   await expect(page.locator('header').getByText('Synced')).toBeVisible();

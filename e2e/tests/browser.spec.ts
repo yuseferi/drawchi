@@ -186,10 +186,19 @@ test('Drive wizard saves to a folder picked from My Drive', async ({ page, cloud
   await dialog.getByRole('button', { name: 'Select folder' }).click();
   await expect(dialog.locator('.folder-preview')).toContainText('Diagrams');
   await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.getByLabel('File name')).toHaveValue('untitled-drawing');
+  await dialog.getByLabel('File name').fill('My drawing.EXCALIDRAW');
   await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.locator('.review-value').getByText('My drawing', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Change file' }).click();
+  await expect(dialog.getByLabel('File name')).toHaveValue('My drawing');
+  await dialog.getByLabel('File name').fill('Final drawing');
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.locator('.review-value').getByText('Final drawing', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Save here' }).click();
   await expect(page.locator('header').getByText('Synced')).toBeVisible();
   expect([...cloud.drive.values()][0].parents).toEqual(['folder1']);
+  expect([...cloud.drive.values()][0].name).toBe('Final drawing.excalidraw');
 });
 
 test('Drive wizard saves at My Drive top level after selecting another folder', async ({ page, cloud }) => {

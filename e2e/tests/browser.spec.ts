@@ -46,6 +46,25 @@ test('smoke: opening a session does not enter a render loop', async ({ page, clo
   expect(errors).toEqual([]);
 });
 
+test('deleting a shape keeps one editor and persists the deletion', async ({ page, cloud }) => {
+  const duplicateKeys: string[] = [];
+  page.on('console', message => { if (/same key|two children/i.test(message.text())) duplicateKeys.push(message.text()); });
+  await open(page); await create(page); await draw(page);
+  const liveElements = () => page.evaluate(async () => {
+    const api = (window as any).drawchi;
+    const session = (await api.listSessions()).data[0];
+    return JSON.parse((await api.loadSession(session.id)).data.sceneJSON).elements.filter((element: any) => !element.isDeleted).length;
+  });
+  await expect.poll(liveElements).toBe(1);
+  await page.keyboard.press('Delete');
+  await expect(page.locator('.excalidraw canvas.interactive')).toHaveCount(1);
+  await expect.poll(liveElements).toBe(0);
+  await page.reload();
+  await expect(page.locator('.excalidraw canvas.interactive')).toHaveCount(1);
+  await expect.poll(liveElements).toBe(0);
+  expect(duplicateKeys).toEqual([]);
+});
+
 test('sessions: rename, add and filter tags, and persist on reload', async ({ page, cloud }) => {
   await open(page); await create(page);
   await page.getByRole('button', { name: 'Rename Untitled drawing' }).click();

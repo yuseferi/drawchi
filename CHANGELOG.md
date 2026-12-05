@@ -10,6 +10,8 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Fixed
 
+- **Canvas deletion.** Keep the editor stable when deleting shapes in the development build.
+
 - **Save to wizard.** Use “Save” for the final action.
 
 - **Encryption setup.** Make the unavailable encryption option clear and provide a prominent setup action.

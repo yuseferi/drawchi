@@ -106,7 +106,22 @@ button:focus-visible,input:focus-visible,[role=button]:focus-visible{outline:2px
 .replace-overlay{z-index:85}
 
 .sidebar-layer{display:contents}.sidebar-backdrop{display:none}@media(max-width:600px){.sidebar-layer{display:none}.sidebar-layer.mobile-open{display:block;position:fixed;inset:0;z-index:80}.sidebar-layer.mobile-open .sidebar{z-index:2}.sidebar-backdrop{display:block;position:absolute;inset:0;border:0;background:#17142780;width:100%;height:100%}.sidebar-layer:not(.mobile-open) .sidebar{display:none}}
-.drive-folder-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 18px}.new-drive-folder{border-top:1px solid var(--line,#e9ede8);padding-top:16px}.new-drive-folder .wizard-field{display:block;margin-bottom:8px}.inline-field{display:flex;gap:8px}.inline-field input{flex:1;min-width:0;height:41px;border:1px solid #dcdaf0;border-radius:7px;padding:0 11px;color:#292642;background:white;font-size:13px}.inline-field .button{height:41px}
+.new-drive-folder{border-top:1px solid var(--line,#e9ede8);padding-top:16px}.new-drive-folder .wizard-field{display:block;margin-bottom:8px}.inline-field{display:flex;gap:8px}.inline-field input{flex:1;min-width:0;height:41px;border:1px solid #dcdaf0;border-radius:7px;padding:0 11px;color:#292642;background:white;font-size:13px}.inline-field .button{height:41px}
+.folder-preview{padding:0 16px 0 0}.folder-preview:has(.folder-picker:hover:not(:disabled)){background:#e9e8ff}.folder-picker{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:16px;border:0;border-radius:9px;background:transparent;color:inherit;text-align:left}.folder-picker span{overflow-wrap:anywhere}[data-theme="dark"] .folder-preview:has(.folder-picker:hover:not(:disabled)){background:#393653}
+.folder-preview .folder-root{margin-left:auto;white-space:nowrap}
+.wizard-drive-accounts{display:grid;gap:8px;margin:14px 0}
+.wizard-drive-account-row{display:flex;align-items:center;gap:6px;min-width:0}
+.wizard-drive-account{display:flex;flex:1;min-width:0;align-items:center;gap:8px;padding:4px 12px 4px 4px;border:1px solid var(--surface-border);border-radius:10px}
+.wizard-disconnect{flex:none;width:36px;height:36px}
+.wizard-drive-account.selected{background:var(--surface-soft);border-color:#7772e0;box-shadow:0 0 0 1px #7772e0}
+.wizard-drive-account-select{flex:1;min-width:0;padding:8px;border:0;border-radius:6px;background:none;color:var(--text);font-size:13px;font-weight:700;text-align:left;overflow-wrap:anywhere}
+.wizard-drive-account-select:hover:not(:disabled){background:var(--surface-soft)}
+.wizard-drive-account small{color:var(--text-muted);font-size:11px}
+.wizard-drive-account .account-actions{align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.wizard-drive-account .account-actions button{color:var(--accent);padding:4px}
+.wizard-drive-account .account-actions .account-status-attention{background:#fff3de;color:#805316;padding:5px 8px}
+.wizard-drive-account .account-actions button:hover:not(:disabled){text-decoration:underline}
+[data-theme="dark"] .wizard-drive-account .account-actions .account-status-attention{background:#5a4225;color:#ffe0a8}
 .canvas-quick-add {
   position: absolute;
   inset: 0;
@@ -241,3 +256,8 @@ button:focus-visible,input:focus-visible,[role=button]:focus-visible{outline:2px
 .shared-engine-error{display:flex;align-items:center;gap:10px;padding:10px 28px;background:#fff2f0;color:#903b34;font-size:12px;line-height:1.5}.shared-engine-error>svg{flex:none}.shared-engine-error>span{flex:1}.shared-engine-error .button{flex:none}[data-theme="dark"] .shared-engine-error{background:#4d2e36;color:#ffcec7}
 @media(max-width:600px){.shared-header{padding:12px 16px;flex-wrap:wrap;gap:12px}.shared-actions{width:100%}.shared-actions .button{flex:1;min-height:40px}.shared-caption{padding:8px 16px;flex-wrap:wrap}.shared-caption span{width:100%;margin-left:20px}.shared-save-error{padding:9px 16px}}
 @media(max-width:600px){.shared-engine-error{padding:10px 16px;flex-wrap:wrap}.shared-engine-error>span{min-width:calc(100% - 30px)}.shared-engine-error .button{margin-left:28px}}
+.drive-explorer{margin:20px 0;border:1px solid var(--surface-border);border-radius:10px;overflow:hidden;background:var(--surface)}
+.drive-tabs{display:flex;border-bottom:1px solid var(--surface-border)}.drive-tabs button{flex:1;padding:12px;border:0;border-bottom:2px solid transparent;background:none;color:var(--text-muted);font-weight:700}.drive-tabs button[aria-selected=true]{border-bottom-color:#6965db;color:var(--accent)}
+.drive-breadcrumbs{padding:10px 14px;overflow-wrap:anywhere;color:var(--text-muted)}.drive-breadcrumbs button{border:0;background:none;color:var(--accent);padding:3px;font-size:12px}.drive-breadcrumbs span:first-child>span{display:none}
+.drive-folder-list{min-height:120px;max-height:230px;overflow:auto;border-top:1px solid var(--surface-border);border-bottom:1px solid var(--surface-border)}.drive-folder-list p{padding:8px 14px;color:var(--text-muted);font-size:12px}.drive-folder-row{display:flex;align-items:center;padding-right:10px}.drive-folder-row:hover{background:var(--surface-soft)}.drive-folder-open{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:12px 14px;border:0;background:none;color:var(--text);text-align:left;overflow-wrap:anywhere}
+.drive-create{padding:14px}.drive-create label{display:block;margin-bottom:8px;font-size:12px;font-weight:700}.drive-explorer .form-feedback{margin:0 14px}.drive-explorer-actions{display:flex;justify-content:flex-end;gap:8px;padding:14px}

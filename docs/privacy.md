@@ -65,7 +65,7 @@ and then in plain text, so store that file carefully. Nothing is uploaded anywhe
 | The host serving drawchi | Page load | Ordinary requests for static files (HTML, JS, CSS, `drawchi.wasm`, fonts) |
 | `api.github.com` | Connecting, the pickers, the connection check, sync, Library | Your token in the `Authorization` header; scene content on save. The connection check also uploads one tiny unreferenced blob to test write access |
 | `accounts.google.com`, `apis.google.com` | Only after you choose **Google Drive** | Google's sign-in and Picker scripts load from Google, and the sign-in popup is Google's page |
-| `www.googleapis.com` | Drive sync, Library, import | Your Google access token; scene content on save. The `drive.file` scope limits access to files drawchi created or that you picked |
+| `www.googleapis.com` | Drive sync, Library, import | Your Google access token; scene content on save. The `drive` scope grants broad Drive access for folder browsing and management |
 
 Nothing else. Excalidraw's own collaboration and sharing backends are not used.
 

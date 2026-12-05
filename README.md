@@ -132,9 +132,8 @@ drawchi uses the same open-source Excalidraw editor, and the files are standard
 - **No drawchi server.** The app is a static website, and your browser talks directly to
   GitHub or Google.
 - **No analytics, no ads, no tracking.**
-- **Least-privilege access.** GitHub uses a fine-grained token limited to the repos you pick.
-  Google Drive uses the `drive.file` permission, so drawchi sees only the files it created or
-  that you choose.
+- **Access permissions.** GitHub uses a fine-grained token limited to the repos you pick.
+  The web app requests full Google Drive access to browse and manage folders; the CLI uses `drive.file`.
 - **Your files stay yours.** Everything is a normal file in your browser, repo, or Drive.
 
 Details: [Privacy](docs/privacy.md) · [Privacy policy](https://drawchi.app/privacy.html)

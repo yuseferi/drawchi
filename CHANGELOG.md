@@ -10,6 +10,10 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Fixed
 
+- **Encryption setup.** Make the unavailable encryption option clear and provide a prominent setup action.
+
+- **Google Drive reconnect.** Place the reconnect action alongside its message in the save wizard.
+
 - **Google Drive save flow.** Choose encryption and save directly from the file name step.
 
 - **Save file names.** Add the `.excalidraw` extension automatically when saving.

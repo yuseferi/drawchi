@@ -13,6 +13,7 @@ export class MockCloud {
   folders: { id: string; name: string; parents: string[] }[] = [{ id: 'folder1', name: 'Diagrams', parents: ['root'] }];
   puts = 0;
   rejected = 0;
+  rejectNextDriveFolderList = false;
   private serial = 0;
 
   changeRemote(path: string, content: string) {
@@ -109,6 +110,10 @@ export class MockCloud {
         if (p === '/drive/v3/drives') return this.reply(route, { drives: [{ id: 'shared1', name: 'Team drive' }] });
         if (p === '/drive/v3/files' && method === 'GET') {
           const q = url.searchParams.get('q') || ''; const name = q.match(/name = '([^']+)'/)?.[1]; const parent = q.match(/'([^']+)' in parents/)?.[1];
+          if (q.includes('application/vnd.google-apps.folder') && this.rejectNextDriveFolderList) {
+            this.rejectNextDriveFolderList = false;
+            return this.reply(route, { error: { message: 'Expired token' } }, 401);
+          }
           if (q.includes('application/vnd.google-apps.folder')) return this.reply(route, { files: this.folders.filter(f => !parent || f.parents.includes(parent)).map(f => ({ ...f, capabilities: { canTrash: true, canAddChildren: true } })) });
           return this.reply(route, { files: [...this.drive.values()].filter(f => (!name || f.name === name) && (!parent || f.parents.includes(parent)) && (!q.includes("name contains '.excalidraw'") || f.name.includes('.excalidraw'))).map(f => this.meta(f)) });
         }

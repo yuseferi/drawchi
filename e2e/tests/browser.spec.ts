@@ -220,6 +220,31 @@ test('Drive wizard saves an encrypted drawing from the name step', async ({ page
   expect(JSON.parse(saved.content).type).toBe('drawvault-encrypted');
 });
 
+test('Drive wizard offers encryption setup before enabling encryption', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  const wizard = await openDriveAccountStep(page);
+  await wizard.getByRole('button', { name: 'Continue with Google' }).click();
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByLabel('File name').fill('Protected drawing');
+  await expect(wizard.getByLabel('Encrypt this drawing')).toBeDisabled();
+  await wizard.getByRole('button', { name: 'Set up encryption' }).click();
+  const settings = page.getByRole('dialog', { name: 'Storage' });
+  await settings.getByRole('button', { name: 'Enable', exact: true }).click();
+  await settings.getByLabel('New passphrase').fill('correct horse battery staple');
+  await settings.getByLabel('Confirm passphrase').fill('correct horse battery staple');
+  await settings.getByLabel("I understand a forgotten passphrase can't be recovered").check();
+  await settings.getByRole('button', { name: 'Enable encryption' }).click();
+  await expect(settings.getByText('Enabled · Unlocked')).toBeVisible({ timeout: 15000 });
+  await settings.getByRole('button', { name: 'Close settings' }).click();
+  await expect(wizard.getByLabel('File name')).toHaveValue('Protected drawing');
+  await expect(wizard.getByLabel('Encrypt this drawing')).toBeEnabled();
+  await wizard.getByLabel('Encrypt this drawing').check();
+  await wizard.getByRole('button', { name: 'Save here' }).click();
+  await expect(page.locator('header').getByText('Synced')).toBeVisible({ timeout: 20000 });
+  expect([...cloud.drive.values()][0].name).toBe('Protected drawing.excalidraw.enc');
+});
+
 test('Drive wizard saves at My Drive top level after selecting another folder', async ({ page, cloud }) => {
   await open(page); await create(page);
   const dialog = await openDriveAccountStep(page);
@@ -270,6 +295,23 @@ test('Drive wizard does not connect without full Drive permission', async ({ pag
   await dialog.getByRole('button', { name: 'Continue with Google' }).click();
   await expect(dialog.getByText('Google Drive access was not granted.')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
+});
+
+test('Drive wizard reconnects and returns to the folder explorer after token expiry', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  const dialog = await openDriveAccountStep(page);
+  await dialog.getByRole('button', { name: 'Continue with Google' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  cloud.rejectNextDriveFolderList = true;
+  await dialog.getByRole('button', { name: /Choose folder in Drive/ }).click();
+  const feedback = dialog.locator('.wizard-reconnect-feedback');
+  await expect(feedback.getByText('Your Google Drive connection needs to be renewed.')).toBeVisible();
+  await page.evaluate(() => { (window as any).cancelGoogleSignIn = true; });
+  await feedback.getByRole('button', { name: 'Reconnect Google' }).click();
+  await expect(feedback.getByText('Google sign-in was cancelled or blocked.')).toBeVisible();
+  await feedback.getByRole('button', { name: 'Reconnect Google' }).click();
+  await expect(dialog.getByRole('button', { name: 'Diagrams', exact: true })).toBeVisible();
+  await expect(feedback).toHaveCount(0);
 });
 
 test('Drive wizard disconnects immediately and keeps linked drawings', async ({ page, cloud }) => {

@@ -110,6 +110,7 @@ stored.
 |---|---|---|
 | `listHistory(id)` / `loadRevision(id, rev)` / `restoreRevision(id, rev)` | `Revision[]` / `RevisionContent` / `Session` | Restoring changes only the local copy (it becomes `modified`) |
 | `writePreview(id, "svg" \| "png", base64)` | `{ webUrl }` | Writes `<name>.svg` or `.png` next to the remote file. Not allowed for encrypted locations |
+| `previewBackup(json, mode)` / `importBackupReviewed(json, mode, token)` | `BackupPreview` / `ImportSummary` | Read-only validation and counts; reviewed import rejects changed input, mode, or session index before mutation. |
 | `exportBackup(includeAccounts)` / `importBackup(json, "merge" \| "replace")` | `Backup` / `ImportSummary` | The UI zips the backup with one `.excalidraw` per session |
 | `searchSessions(query)` | `SearchHit[]` | Titles, tags, and canvas text, ignoring case and accents. At most 50 hits |
 | `setThumbnail(id, svg)` / `getThumbnails(idsJSON)` | `null` / `Record<id, svg>` | Cached SVGs, dropped whenever the scene changes |

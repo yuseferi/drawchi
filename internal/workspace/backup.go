@@ -1,7 +1,9 @@
 package workspace
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/yuseferi/drawchi/internal/accounts"
@@ -49,30 +51,86 @@ func (w *Workspace) ExportBackup(includeAccounts bool, version string) (Backup, 
 	return b, nil
 }
 
-func (w *Workspace) ImportBackup(raw, mode string) (session.ImportSummary, error) {
-	w.vaultMu.Lock()
-	defer w.vaultMu.Unlock()
-	w.syncMu.Lock()
-	defer w.syncMu.Unlock()
+type BackupPreview struct {
+	session.ImportSummary
+	Token string `json:"token"`
+	Empty bool   `json:"empty"`
+}
+
+func parseBackup(raw, mode string) (Backup, error) {
 	if mode != "merge" && mode != "replace" {
-		return session.ImportSummary{}, invalid("invalid import mode")
+		return Backup{}, invalid("invalid import mode")
 	}
 	var b Backup
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &fields); err != nil {
+		return Backup{}, invalid("invalid backup format or version")
+	}
+	sessions, ok := fields["sessions"]
+	if !ok || len(sessions) == 0 || sessions[0] != '[' {
+		return Backup{}, invalid("backup sessions must be an array")
+	}
 	if err := json.Unmarshal([]byte(raw), &b); err != nil || (b.Format != "drawchi-backup" && b.Format != "drawvault-backup") || b.Version != 1 {
-		return session.ImportSummary{}, invalid("invalid backup format or version")
+		return Backup{}, invalid("invalid backup format or version")
 	}
 	if _, err := time.Parse(time.RFC3339Nano, b.CreatedAt); err != nil {
-		return session.ImportSummary{}, invalid("invalid backup timestamp")
+		return Backup{}, invalid("invalid backup timestamp")
 	}
 	if b.Settings.PreviewFormat != "none" && b.Settings.PreviewFormat != "svg" && b.Settings.PreviewFormat != "png" {
-		return session.ImportSummary{}, invalid("invalid backup settings")
+		return Backup{}, invalid("invalid backup settings")
 	}
 	// Backups created before the shape library existed have no library field.
 	if b.LibraryJSON == "" {
 		b.LibraryJSON = "[]"
 	}
 	if err := session.ValidateLibrary(b.LibraryJSON); err != nil {
+		return Backup{}, err
+	}
+	return b, nil
+}
+
+func (w *Workspace) previewBackup(raw, mode string) (Backup, BackupPreview, error) {
+	b, err := parseBackup(raw, mode)
+	if err != nil {
+		return Backup{}, BackupPreview{}, err
+	}
+	summary, fingerprint, err := w.Sessions.PreviewImport(b.Sessions, mode == "replace")
+	if err != nil {
+		return Backup{}, BackupPreview{}, err
+	}
+	token := fmt.Sprintf("%x", sha256.Sum256([]byte(raw+"\x00"+mode+"\x00"+fingerprint)))
+	return b, BackupPreview{ImportSummary: summary, Token: token, Empty: len(b.Sessions) == 0}, nil
+}
+
+func (w *Workspace) PreviewBackup(raw, mode string) (BackupPreview, error) {
+	w.vaultMu.Lock()
+	defer w.vaultMu.Unlock()
+	w.syncMu.Lock()
+	defer w.syncMu.Unlock()
+	_, preview, err := w.previewBackup(raw, mode)
+	return preview, err
+}
+
+// ImportBackupReviewed rejects an outdated review before changing accounts or sessions.
+func (w *Workspace) ImportBackupReviewed(raw, mode, token string) (session.ImportSummary, error) {
+	return w.importBackup(raw, mode, token, true)
+}
+
+func (w *Workspace) ImportBackup(raw, mode string) (session.ImportSummary, error) {
+	return w.importBackup(raw, mode, "", false)
+}
+
+func (w *Workspace) importBackup(raw, mode, token string, reviewed bool) (session.ImportSummary, error) {
+	w.vaultMu.Lock()
+	defer w.vaultMu.Unlock()
+	w.syncMu.Lock()
+	defer w.syncMu.Unlock()
+	b, preview, err := w.previewBackup(raw, mode)
+	if err != nil {
 		return session.ImportSummary{}, err
+	}
+	if reviewed && (token == "" || token != preview.Token) {
+		return session.ImportSummary{}, invalid("The backup or drawings changed. Review the restore again.")
 	}
 	count, aliases, err := w.Accounts.ImportBackup(b.Accounts, b.CreatedAt)
 	if err != nil {

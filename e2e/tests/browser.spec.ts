@@ -38,6 +38,46 @@ async function github(page: Page) {
   await expect(page.locator('header').getByText('Synced')).toBeVisible();
 }
 
+test('save wizard blocks the command palette and keeps the original drawing', async ({ page, cloud }) => {
+  await open(page); await create(page); await draw(page);
+  const originalId = await page.evaluate(async () => (await (window as any).drawchi.listSessions()).data[0].id);
+  await page.getByRole('button', { name: 'Save to…' }).click();
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.getByRole('dialog', { name: 'Where should this drawing live?' })).toBeVisible();
+  await expect(page.getByPlaceholder(/search commands/i)).toHaveCount(0);
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /^GitHub/ }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByLabel('Paste your token').fill('valid-token');
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: /alice\/drawings/ }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: /diagrams/ }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => cloud.puts).toBe(1);
+  const uploaded = JSON.parse(Buffer.from([...cloud.files.values()][0].content, 'base64').toString());
+  expect(uploaded.elements.filter((element: any) => !element.isDeleted)).toHaveLength(1);
+  const sessions = await page.evaluate(async () => (await (window as any).drawchi.listSessions()).data);
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0].id).toBe(originalId);
+  expect(sessions[0].location.provider).toBe('github');
+});
+
+test('deleting the wizard target in another tab cancels the save', async ({ page, context, cloud }) => {
+  await open(page); await create(page);
+  const id = await page.evaluate(async () => (await (window as any).drawchi.listSessions()).data[0].id);
+  const other = await context.newPage(); await open(other);
+  await page.getByRole('button', { name: 'Save to…' }).click();
+  await other.evaluate(async id => { const result = await (window as any).drawchi.deleteSession(id); if (!result.ok) throw new Error(result.error); }, id);
+  await expect(page.getByText('This drawing was deleted in another tab. Save was cancelled.')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Where should this drawing live?' })).toHaveCount(0);
+  expect(cloud.puts).toBe(0);
+  expect(await page.evaluate(async () => (await (window as any).drawchi.listSessions()).data)).toHaveLength(0);
+  await other.close();
+});
+
 test('smoke: opening a session does not enter a render loop', async ({ page, cloud }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));

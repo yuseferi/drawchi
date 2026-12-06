@@ -10,6 +10,8 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Fixed
 
+- **Save to.** Keep the original drawing as the save target and cancel if it is deleted in another tab.
+
 - **Storage accounts.** Show reconnect only when an account needs attention.
 
 - **Dropdown controls.** Align select and storage-location indicators with consistent spacing.

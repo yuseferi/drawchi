@@ -167,21 +167,137 @@ test('history: restore an older revision as modified', async ({ page, cloud }) =
   await expect(page.locator('header').getByText('Modified')).toBeVisible();
 });
 
-test('Drive wizard saves to the picked folder', async ({ page, cloud }) => {
-  await open(page); await create(page);
+async function openDriveAccountStep(page: Page) {
   await page.getByRole('button', { name: 'Save to…' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: /^Google Drive/ }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Connect to Google Drive' })).toBeVisible();
+  return dialog;
+}
+
+test('Drive wizard saves to a folder picked from My Drive', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  const dialog = await openDriveAccountStep(page);
   await dialog.getByRole('button', { name: 'Continue with Google' }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: /Choose folder in Drive/ }).click();
-  await expect(dialog.locator('.folder-preview')).toHaveText('Diagrams');
+  await dialog.getByRole('button', { name: 'Diagrams', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Select folder' }).click();
+  await expect(dialog.locator('.folder-preview')).toContainText('Diagrams');
   await dialog.getByRole('button', { name: 'Next' }).click();
-  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.getByLabel('File name')).toHaveValue('untitled-drawing');
+  await expect(dialog.getByText('STEP 4 OF 4')).toBeVisible();
+  await expect(dialog.getByLabel('Encrypt this drawing')).toBeVisible();
+  await dialog.getByLabel('File name').fill('Final drawing.EXCALIDRAW');
   await dialog.getByRole('button', { name: 'Save here' }).click();
   await expect(page.locator('header').getByText('Synced')).toBeVisible();
   expect([...cloud.drive.values()][0].parents).toEqual(['folder1']);
+  expect([...cloud.drive.values()][0].name).toBe('Final drawing.excalidraw');
+});
+
+test('Drive wizard saves an encrypted drawing from the name step', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  await page.getByRole('button', { name: 'Storage settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Storage' });
+  await settings.getByRole('button', { name: 'Enable', exact: true }).click();
+  await settings.getByLabel('New passphrase').fill('correct horse battery staple');
+  await settings.getByLabel('Confirm passphrase').fill('correct horse battery staple');
+  await settings.getByLabel("I understand a forgotten passphrase can't be recovered").check();
+  await settings.getByRole('button', { name: 'Enable encryption' }).click();
+  await expect(settings.getByText('Enabled · Unlocked')).toBeVisible({ timeout: 15000 });
+  await settings.getByRole('button', { name: 'Close settings' }).click();
+  const dialog = await openDriveAccountStep(page);
+  await dialog.getByRole('button', { name: 'Continue with Google' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByLabel('File name').fill('private');
+  await dialog.getByLabel('Encrypt this drawing').check();
+  await dialog.getByRole('button', { name: 'Save here' }).click();
+  await expect(page.locator('header').getByText('Synced')).toBeVisible({ timeout: 20000 });
+  const saved = [...cloud.drive.values()][0];
+  expect(saved.name).toBe('private.excalidraw.enc');
+  expect(JSON.parse(saved.content).type).toBe('drawvault-encrypted');
+});
+
+test('Drive wizard saves at My Drive top level after selecting another folder', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  const dialog = await openDriveAccountStep(page);
+  await dialog.getByRole('button', { name: 'Continue with Google' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.locator('.folder-preview')).toHaveText('My Drive');
+  await dialog.getByRole('button', { name: /Choose folder in Drive/ }).click();
+  await dialog.getByRole('button', { name: 'Diagrams', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Select folder' }).click();
+  await dialog.getByRole('button', { name: /Choose folder in Drive/ }).click();
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog.locator('.folder-preview')).toContainText('Diagrams');
+  await dialog.locator('.folder-preview').getByRole('button', { name: 'My Drive' }).click();
+  await expect(dialog.locator('.folder-preview')).toHaveText('My Drive');
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Save here' }).click();
+  await expect(page.locator('header').getByText('Synced')).toBeVisible();
+  expect([...cloud.drive.values()][0].parents).toEqual(['root']);
+});
+
+test('Drive wizard reconnects a saved account directly from the account step', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  const firstVisit = await openDriveAccountStep(page);
+  await firstVisit.getByRole('button', { name: 'Continue with Google' }).click();
+  await expect(firstVisit.getByText('Connected', { exact: true })).toBeVisible();
+  await expect(firstVisit.getByRole('button', { name: 'Connect another Google account' })).toBeEnabled();
+  await page.reload();
+
+  const dialog = await openDriveAccountStep(page);
+  const reconnect = dialog.getByRole('button', { name: 'Reconnect Alice', exact: true });
+  await expect(reconnect).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
+  await page.evaluate(() => { (window as any).cancelGoogleSignIn = true; });
+  await reconnect.click();
+  await expect(dialog.getByText('Google sign-in was cancelled or blocked.')).toBeVisible();
+  await reconnect.click();
+
+  await expect(dialog.getByRole('heading', { name: 'Choose a folder' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /Disconnect/ })).toHaveCount(0);
+  await dialog.getByRole('button', { name: /Choose folder in Drive/ }).click();
+  await expect(dialog.getByRole('button', { name: 'Diagrams', exact: true })).toBeVisible();
+});
+
+test('Drive wizard does not connect without full Drive permission', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  const dialog = await openDriveAccountStep(page);
+  await page.evaluate(() => { (window as any).googleScope = 'https://www.googleapis.com/auth/drive.file'; });
+  await dialog.getByRole('button', { name: 'Continue with Google' }).click();
+  await expect(dialog.getByText('Google Drive access was not granted.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
+});
+
+test('Drive wizard disconnects immediately and keeps linked drawings', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  const firstVisit = await openDriveAccountStep(page);
+  await firstVisit.getByRole('button', { name: 'Continue with Google' }).click();
+  for (let i = 0; i < 2; i++) await firstVisit.getByRole('button', { name: 'Next' }).click();
+  await firstVisit.getByRole('button', { name: 'Save here' }).click();
+  await expect(page.locator('header').getByText('Synced')).toBeVisible();
+  const file = [...cloud.drive.values()][0];
+  await create(page);
+
+  const dialog = await openDriveAccountStep(page);
+  const disconnect = dialog.getByRole('button', { name: 'Disconnect Alice', exact: true });
+  const prompts: string[] = [];
+  page.on('dialog', prompt => { prompts.push(prompt.message()); void prompt.dismiss(); });
+  await disconnect.click();
+  await expect(disconnect).toHaveCount(0);
+  expect(prompts).toEqual([]);
+  await expect(dialog.getByRole('button', { name: 'Continue with Google' })).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
+  expect(cloud.drive.get(file.id)).toEqual(file);
+
+  await page.reload();
+  const afterReload = await openDriveAccountStep(page);
+  await expect(afterReload.getByRole('button', { name: 'Disconnect Alice' })).toHaveCount(0);
+  await afterReload.getByRole('button', { name: 'Close wizard' }).click();
+  await expect(page.locator('.session-item')).toHaveCount(2);
 });
 
 test('offline shows status and disables pull', async ({ page, context, cloud }) => {
@@ -405,14 +521,40 @@ test('Drive wizard can create a new folder and saves into it', async ({ page, cl
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: 'Continue with Google' }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
-  await expect(dialog.getByRole('button', { name: 'Create folder' })).toBeDisabled();
-  await dialog.getByLabel(/New folder in/).fill('Team diagrams');
-  await dialog.getByRole('button', { name: 'Create folder' }).click();
-  await expect(dialog.locator('.folder-preview')).toHaveText('Team diagrams');
-  expect(cloud.folders).toEqual([expect.objectContaining({ name: 'Team diagrams', parents: ['root'] })]);
-  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: /Choose folder in Drive/ }).click();
+  await dialog.getByRole('button', { name: 'New folder' }).click();
+  await expect(dialog.getByLabel('Folder name')).toBeFocused();
+  await dialog.getByLabel('Folder name').fill('Cancelled');
+  await dialog.getByLabel('Folder name').press('Escape');
+  await expect(dialog.getByLabel('Folder name')).toHaveCount(0);
+  expect(cloud.folders.some(folder => folder.name === 'Cancelled')).toBe(false);
+  await dialog.getByRole('button', { name: 'New folder' }).click();
+  await dialog.getByLabel('Folder name').fill('Team diagrams');
+  await dialog.getByLabel('Folder name').press('Enter');
+  await dialog.getByRole('button', { name: 'Team diagrams', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Select folder' }).click();
+  await expect(dialog.locator('.folder-preview')).toContainText('Team diagrams');
+  expect(cloud.folders).toContainEqual(expect.objectContaining({ name: 'Team diagrams', parents: ['root'] }));
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: 'Save here' }).click();
   await expect(page.locator('header').getByText('Synced')).toBeVisible();
-  expect([...cloud.drive.values()][0].parents).toEqual([cloud.folders[0].id]);
+  expect([...cloud.drive.values()][0].parents).toEqual([cloud.folders.find(f => f.name === 'Team diagrams')!.id]);
+});
+
+test('Drive explorer browses shared drives and moves folders to trash', async ({ page, cloud }) => {
+  cloud.folders.push({ id: 'shared-folder', name: 'Shared folder', parents: ['shared1'] });
+  await open(page); await create(page);
+  const dialog = await openDriveAccountStep(page);
+  await dialog.getByRole('button', { name: 'Continue with Google' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: /Choose folder in Drive/ }).click();
+  await dialog.getByRole('tab', { name: 'Shared drives' }).click();
+  await dialog.getByRole('button', { name: 'Team drive' }).click();
+  await expect(dialog.getByRole('button', { name: 'Shared folder', exact: true })).toBeVisible();
+  page.once('dialog', prompt => { void prompt.accept(); });
+  await dialog.getByRole('button', { name: 'Move Shared folder to trash' }).click();
+  await expect(dialog.getByRole('button', { name: 'Shared folder', exact: true })).toHaveCount(0);
+  expect(cloud.folders.find(folder => folder.id === 'shared-folder')).toBeUndefined();
+  await dialog.getByRole('button', { name: 'Select folder' }).click();
+  await expect(dialog.locator('.folder-preview')).toContainText('Team drive');
 });

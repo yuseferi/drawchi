@@ -222,7 +222,7 @@ export interface DrawchiAPI {
   listAccounts(): Promise<Result<Account[]>>;
   // Validates via GET /user; if an account with the same login exists, replaces its token and returns it.
   connectGithub(token: string): Promise<Result<Account>>;
-  // The UI obtains the token via Google Identity Services (scope drive.file) and hands it over.
+  // The UI obtains the token via Google Identity Services (scope drive) and hands it over.
   // First call creates the account (GET drive/v3/about for email/name/photo); later calls
   // with the same email refresh the in-memory token. expiresInSec from the GIS response.
   // expectedEmail (when reconnecting a known account): a token for a different Google account is

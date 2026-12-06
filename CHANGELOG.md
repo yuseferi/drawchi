@@ -10,6 +10,18 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Fixed
 
+- **Google Drive save flow.** Choose encryption and save directly from the file name step.
+
+- **Save file names.** Add the `.excalidraw` extension automatically when saving.
+- **Drive folder explorer.** Use compact folder labels and create folders inline from the location bar.
+- **Save to wizard.** Remove the divider above the navigation buttons on every step.
+
+- **Google Drive folders.** Browse My Drive and shared drives, create folders, and move folders to trash from the folder explorer. Google Drive now requests full Drive access.
+
+- **Save to Google Drive.** Reconnect or disconnect a saved account from the account step. The folder
+  folder explorer opens at the top level of My Drive and supports Shared drives.
+- **My Drive top level.** The folder step makes the top-level save location explicit and offers a way
+  to return to it after choosing another folder.
 - **Mobile workspace controls.** Keep Save and Sync visible on narrow screens, with secondary actions in one menu.
 - **A location change can no longer race an in-flight sync.** Syncs, location changes, imports, and
   backups are serialized in the engine, and the location menu is disabled while a save is running.

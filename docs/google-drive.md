@@ -8,11 +8,8 @@ page.
 
 1. Click **Save to…** (or the location chip in the header) and choose **Google Drive**.
 2. Click **Continue with Google**, pick your account, and allow access. drawchi asks for
-   a single permission, **"See, edit, create, and delete only the specific Google Drive files
-   you use with this app"** (`drive.file`).
-3. Pick a folder with Google's folder picker, keep **My Drive**, or type a name under
-   **New folder** and click **Create folder**. drawchi creates the folder in your Drive and
-   selects it.
+   full Google Drive access (`drive`) so the folder explorer can browse, create, and move folders to trash in My Drive and shared drives.
+3. Select the current folder to open the folder explorer. Browse My Drive or shared drives, create folders, move permitted folders to trash, and select the destination.
 4. Accept or edit the file name, then click **Save here**.
 
 The header chip then shows `Drive › <folder> › <name>`, and **Sync** saves new versions.
@@ -24,8 +21,7 @@ be asked to **Keep mine**, **Use theirs**, or **Keep both**.
 In the sidebar's **Library → Google Drive**, click **Import from Drive…**, pick a
 `.excalidraw` file, and it opens as a session linked to that file.
 
-Because drawchi only has `drive.file` access, it can see only the files it created and
-the files you pick. It cannot browse or read the rest of your Drive.
+The app requests full Drive access for folder navigation and management. Google Drive permissions still determine which folders can be changed.
 
 ## Staying signed in
 
@@ -63,7 +59,7 @@ The build needs three public values, which are inlined at build time:
 | `VITE_GOOGLE_APP_ID` | The project **number** shown on the Cloud console dashboard |
 
 Enable the **Google Drive API** and **Google Picker API**. Configure the OAuth consent
-screen (External) with the `drive.file` scope. While the screen is in *Testing*, only the
+screen (External) with the `https://www.googleapis.com/auth/drive` scope. This is a restricted scope and public use may require Google verification. Existing users must reconnect and grant the new permission. While the screen is in *Testing*, only the
 listed test users can connect; publishing it opens Drive to everyone.
 
 Set the values as repository variables (`gh variable set VITE_GOOGLE_CLIENT_ID …`). CI,

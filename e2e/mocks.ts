@@ -10,7 +10,7 @@ export class MockCloud {
   files = new Map<string, Revision>();
   commits: Revision[] = [];
   drive = new Map<string, DriveFile>();
-  folders: { id: string; name: string; parents: string[] }[] = [];
+  folders: { id: string; name: string; parents: string[] }[] = [{ id: 'folder1', name: 'Diagrams', parents: ['root'] }];
   puts = 0;
   rejected = 0;
   private serial = 0;
@@ -31,14 +31,41 @@ export class MockCloud {
   async install(context: BrowserContext) {
     await context.addInitScript(() => {
       const w = window as any;
-      class DocsView { setIncludeFolders() { return this; } setSelectFolderEnabled() { return this; } setMimeTypes() { return this; } setEnableDrives() { return this; } }
-      class PickerBuilder {
-        callback: (data: unknown) => void = () => {};
-        addView() { return this; } setOAuthToken() { return this; } setDeveloperKey() { return this; } setAppId() { return this; }
-        setCallback(cb: (data: unknown) => void) { this.callback = cb; return this; }
-        build() { return { setVisible: () => this.callback({ action: 'picked', docs: [{ id: 'folder1', name: 'Diagrams' }] }) }; }
+      class DocsView {
+        parent?: string;
+        sharedDrives = false;
+        foldersSelectable = false;
+        setIncludeFolders() { return this; }
+        setSelectFolderEnabled(enabled: boolean) { this.foldersSelectable = enabled; return this; }
+        setMimeTypes() { return this; }
+        setMode() { return this; }
+        setEnableDrives(enabled: boolean) { this.sharedDrives = enabled; return this; }
+        setParent(parent: string) { this.parent = parent; return this; }
       }
-      w.google = { accounts: { oauth2: { initTokenClient: (opts: any) => ({ requestAccessToken: () => opts.callback({ access_token: 'tok', expires_in: 3600 }) }) } }, picker: { DocsView, PickerBuilder, ViewId: { FOLDERS: 'folders', DOCS: 'docs' }, Action: { PICKED: 'picked', CANCEL: 'cancel' } } };
+      class PickerBuilder {
+        views: DocsView[] = [];
+        callback: (data: unknown) => void = () => {};
+        addView(view: DocsView) { this.views.push(view); return this; }
+        setOAuthToken() { return this; } setDeveloperKey() { return this; } setAppId() { return this; }
+        setCallback(cb: (data: unknown) => void) { this.callback = cb; return this; }
+        build() { return { setVisible: () => {
+          w.pickerViews = this.views;
+          if (w.cancelPicker) {
+            w.cancelPicker = false;
+            this.callback({ action: 'cancel' });
+            return;
+          }
+          this.callback({ action: 'picked', docs: [{ id: 'folder1', name: 'Diagrams' }] });
+        } }; }
+      }
+      w.google = { accounts: { oauth2: { initTokenClient: (opts: any) => ({ requestAccessToken: () => {
+        if (w.cancelGoogleSignIn) {
+          w.cancelGoogleSignIn = false;
+          opts.error_callback();
+          return;
+        }
+        opts.callback({ access_token: 'tok', expires_in: 3600, scope: w.googleScope || 'https://www.googleapis.com/auth/drive' });
+      } }) } }, picker: { DocsView, DocsViewMode: { LIST: 'list' }, PickerBuilder, ViewId: { FOLDERS: 'folders', DOCS: 'docs' }, Action: { PICKED: 'picked', CANCEL: 'cancel' } } };
       w.gapi = { load: (_: string, opts: any) => opts.callback() };
     });
     await context.route('**/*', async route => {
@@ -79,8 +106,10 @@ export class MockCloud {
       } else {
         const p = url.pathname;
         if (p === '/drive/v3/about') return this.reply(route, { user: { emailAddress: 'alice@example.test', displayName: 'Alice' } });
+        if (p === '/drive/v3/drives') return this.reply(route, { drives: [{ id: 'shared1', name: 'Team drive' }] });
         if (p === '/drive/v3/files' && method === 'GET') {
           const q = url.searchParams.get('q') || ''; const name = q.match(/name = '([^']+)'/)?.[1]; const parent = q.match(/'([^']+)' in parents/)?.[1];
+          if (q.includes('application/vnd.google-apps.folder')) return this.reply(route, { files: this.folders.filter(f => !parent || f.parents.includes(parent)).map(f => ({ ...f, capabilities: { canTrash: true, canAddChildren: true } })) });
           return this.reply(route, { files: [...this.drive.values()].filter(f => (!name || f.name === name) && (!parent || f.parents.includes(parent)) && (!q.includes("name contains '.excalidraw'") || f.name.includes('.excalidraw'))).map(f => this.meta(f)) });
         }
         if (p === '/drive/v3/files' && method === 'POST') {
@@ -95,6 +124,10 @@ export class MockCloud {
         }
         const match = p.match(/^\/(?:upload\/)?drive\/v3\/files\/([^/]+)(?:\/revisions(?:\/([^/]+))?)?$/);
         if (match) {
+          if (method === 'PATCH' && this.folders.some(folder => folder.id === match[1]) && req.postDataJSON()?.trashed) {
+            this.folders = this.folders.filter(folder => folder.id !== match[1]);
+            return this.reply(route, { id: match[1], trashed: true });
+          }
           const f = this.drive.get(match[1]); if (!f) return this.reply(route, { error: { message: 'Not found' } }, 404);
           if (method === 'PATCH') { f.content = req.postData() || ''; f.version = String(Number(f.version) + 1); f.revisions.push({ id: f.version, content: f.content, date: date() }); return this.reply(route, this.meta(f)); }
           if (p.includes('/revisions')) {

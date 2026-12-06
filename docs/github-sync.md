@@ -33,7 +33,7 @@ The next steps are pickers, with nothing to type:
 | Branch | From the repo's branches | The default branch is preselected. The step is skipped when there's only one branch |
 | Folder | From existing folders, with drawing counts | The folder with the most drawings is preselected. A new folder is created on first save |
 | File name | Suggested from the title, for example `system-overview.excalidraw` | Editable |
-| Review | Check the details, then **Save here** | drawchi runs the token, repo, branch, and write checks first and suggests fixes |
+| Review | Check the details, then **Save** | drawchi runs the token, repo, branch, and write checks first and suggests fixes |
 
 The write check uploads a tiny unreferenced blob (`drawchi connection check`). No commit or
 branch points to it, so it never appears in the repo, and GitHub eventually removes it.

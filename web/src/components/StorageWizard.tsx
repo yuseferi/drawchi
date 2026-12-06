@@ -48,6 +48,24 @@ export default function StorageWizard({ api, accounts, title, defaultLocation, o
   useEffect(() => () => previousFocus.current?.focus(), []);
   const run = async (fn: () => Promise<void>, retried = false) => { setBusy(true); setError(''); setReconnect(null); try { await fn(); } catch (e) { const issue = e as { code?: string; accountId?: string; message?: string }; if (issue.code === 'locked' && !retried) { onUnlock(() => run(fn, true)); } else if (provider === 'gdrive' && !retried && (issue.code === 'auth_required' || issue.accountId)) { setError('Your Google Drive connection needs to be renewed.'); setReconnect({ accountId: issue.accountId || accountId, retry: fn }); } else setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } };
   const go = (next: string) => { setError(''); setReconnect(null); setReport(null); setStep(next); };
+  const retryGoogleConnection = async () => {
+    if (!reconnect) return;
+    const pending = reconnect;
+    setBusy(true);
+    setError('');
+    let connected = false;
+    try {
+      await connectGoogle(api, accounts.find(a => a.id === pending.accountId)?.login, true);
+      connected = true;
+      await onAccountsChanged();
+      setReconnect(null);
+      await pending.retry();
+    } catch (issue) {
+      const error = issue as { code?: string; message?: string };
+      setError(error.message || String(issue));
+      if (!connected || error.code === 'auth_required') setReconnect(pending);
+    } finally { setBusy(false); }
+  };
   const selectDriveAccount = (id: string) => {
     if (id === accountId) return;
     setAccountId(id);
@@ -129,7 +147,13 @@ export default function StorageWizard({ api, accounts, title, defaultLocation, o
     }
   });
   const headings: Record<string, string> = { provider: 'Where should this drawing live?', account: provider === 'github' ? 'Connect to GitHub' : 'Connect to Google Drive', repo: 'Choose a repository', branch: 'Choose a branch', folder: 'Choose a folder', name: 'Name your drawing', review: 'Ready to save?' };
-  const encryptionOption = <div className="encryption-review"><label className="vault-check"><input type="checkbox" checked={encrypted} disabled={!vault.enabled} onChange={e => { if (e.target.checked && !vault.unlocked) onUnlock(async () => setEncrypted(true)); else setEncrypted(e.target.checked); }}/> Encrypt this drawing</label><p>Saved as .excalidraw.enc. Only people with your passphrase can open it. Previews and GitHub diffs aren't available.</p>{!vault.enabled && <button className="text-button" onClick={onSetupEncryption}>Set up encryption</button>}</div>;
+  const encryptionOption = <div className="encryption-review">
+    <label className={`vault-check${vault.enabled ? '' : ' vault-check-disabled'}`}>
+      <input type="checkbox" checked={encrypted} disabled={!vault.enabled} onChange={e => { if (e.target.checked && !vault.unlocked) onUnlock(async () => setEncrypted(true)); else setEncrypted(e.target.checked); }}/>
+      Encrypt this drawing
+    </label>
+    {vault.enabled ? <p>Saved as .excalidraw.enc. Only people with your passphrase can open it. Previews and GitHub diffs aren't available.</p> : <><p>Set up encryption before protecting this drawing with a passphrase.</p><button className="button button-light encryption-setup" onClick={onSetupEncryption}>Set up encryption</button></>}
+  </div>;
   return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}><section className="modal storage-modal storage-wizard" role="dialog" aria-modal="true" aria-labelledby="wizard-title" onKeyDown={e => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); if (driveExplorerOpen) setDriveExplorerOpen(false); else back(); } }}>
     <div className="modal-top"><span className="eyebrow">{isDefault ? 'SUGGESTED LOCATION' : 'SAVE TO'} · {step === 'branch' && skipBranch ? 'CHANGE BRANCH' : <>STEP {index + 1}{step !== 'provider' && ` OF ${steps.length}`}</>}</span><button className="icon-button" disabled={busy} onClick={onClose} aria-label="Close wizard"><X size={19}/></button></div>
     <div className="wizard-progress" aria-hidden="true">{steps.map((s, i) => <span key={s} className={i <= index ? 'filled' : ''}/>)}</div>
@@ -175,6 +199,6 @@ export default function StorageWizard({ api, accounts, title, defaultLocation, o
       : <div className="folder-preview" aria-live="polite"><button type="button" className="folder-picker" aria-label={`Choose folder in Drive, current folder: ${driveFolder.id === 'root' ? 'My Drive' : driveFolder.name}`} disabled={busy} onClick={() => setDriveExplorerOpen(true)}><Folder size={20}/><span>{driveFolder.id === 'root' ? 'My Drive' : driveFolder.name}</span></button>{driveFolder.id !== 'root' && <button type="button" className="text-button folder-root" disabled={busy} onClick={() => setDriveFolder(myDrive)}>My Drive</button>}</div>}</>)}
     {step === 'name' && <><p className="modal-intro">Give this file a name. Existing files will never be overwritten without asking.</p><label className="wizard-field">File name<input value={name} onChange={e => setName(e.target.value)} onBlur={() => setName(baseName(name))}/></label>{provider === 'gdrive' && encryptionOption}</>}
     {step === 'review' && <><p className="modal-intro">{isDefault ? 'Suggested when you choose Save to… for a drawing.' : 'Your drawing will be saved to this location.'}</p><div className="review-location review-details"><strong>{provider === 'browser' ? 'This browser' : provider === 'github' ? 'GitHub' : 'Google Drive'}</strong>{provider === 'browser' ? <span>Only on this device</span> : <div className="review-rows">{(provider === 'github' ? [{ label: 'Repository', text: repo, target: 'repo' }, { label: 'Branch', text: branch, target: 'branch' }, { label: 'Folder', text: folder || 'Repository root', target: 'folder' }] : [{ label: 'Folder', text: driveFolder.name, target: 'folder' }]).concat(isDefault ? [] : [{ label: 'File', text: baseName(name), target: 'name' }]).map(row => <div className="review-row" key={row.label}><span className="review-label">{row.label}</span><span className="review-value">{row.text}</span><button className="text-button" aria-label={`Change ${row.label.toLowerCase()}`} onClick={() => { if (row.target === 'branch' && skipBranch) setEditingSkippedBranch(true); go(row.target); }}>Change</button></div>)}</div>}</div>{provider !== 'browser' && !isDefault && encryptionOption}{report && <div className="connection-report"><strong>Connection checks</strong><ul className="check-list">{report.checks.map(c => <li className={`check-item check-${c.status}`} key={c.id}><div><strong>{c.id}: {c.status}</strong><p>{c.message}</p>{c.hint && <p>{c.hint}</p>}</div></li>)}</ul>{report.suggestedBranch && <button className="apply-fix" onClick={() => { setBranch(report.suggestedBranch); setReport(null); }}>Use branch {report.suggestedBranch}</button>}</div>}</>}
-    <div aria-live="polite">{error && <div className="form-feedback error">{error}</div>}{reconnect && <button className="apply-fix" disabled={busy || !googleReady} onClick={() => { const pending = reconnect; void run(async () => { await connectGoogle(api, accounts.find(a => a.id === pending.accountId)?.login, true); await onAccountsChanged(); await pending.retry(); }, true); }}>{googleReady ? 'Reconnect Google' : 'Loading Google…'}</button>}</div><div className="modal-actions"><button className="button button-light" disabled={busy || driveExplorerOpen} onClick={step === 'branch' && editingSkippedBranch ? () => { setEditingSkippedBranch(false); go('review'); } : back}>{step === 'provider' ? 'Cancel' : 'Back'}</button><button className="button button-dark" disabled={busy || driveExplorerOpen || (step === 'account' && provider === 'gdrive' && account?.status !== 'ok')} onClick={next}>{busy ? 'Please wait…' : step === 'review' ? isDefault ? 'Use this location' : 'Save here' : step === 'name' && provider === 'gdrive' ? 'Save here' : 'Next'}</button></div>
+    <div aria-live="polite">{error && <div className={`form-feedback error${reconnect ? ' wizard-reconnect-feedback' : ''}`}><span>{error}</span>{reconnect && <button className="button button-light wizard-reconnect-button" disabled={busy || !googleReady} onClick={() => void retryGoogleConnection()}>{googleReady ? 'Reconnect Google' : 'Loading Google…'}</button>}</div>}</div><div className="modal-actions"><button className="button button-light" disabled={busy || driveExplorerOpen} onClick={step === 'branch' && editingSkippedBranch ? () => { setEditingSkippedBranch(false); go('review'); } : back}>{step === 'provider' ? 'Cancel' : 'Back'}</button><button className="button button-dark" disabled={busy || driveExplorerOpen || (step === 'account' && provider === 'gdrive' && account?.status !== 'ok')} onClick={next}>{busy ? 'Please wait…' : step === 'review' ? isDefault ? 'Use this location' : 'Save' : step === 'name' && provider === 'gdrive' ? 'Save' : 'Next'}</button></div>
   </section></div>;
 }

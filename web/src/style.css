@@ -263,3 +263,12 @@ button:focus-visible,input:focus-visible,[role=button]:focus-visible{outline:2px
 .drive-tabs button{font-size:13px}.drive-new-folder{gap:10px;padding:8px 14px;color:var(--text)}.drive-new-folder input{flex:1;min-width:0;padding:5px 8px;border:1px solid #7772e0;border-radius:5px;background:var(--surface);color:var(--text);font-size:13px}.drive-explorer .form-feedback{margin:0 14px}.drive-explorer-actions{display:flex;justify-content:flex-end;gap:8px;padding:14px}
 
 .storage-wizard .modal-actions{border-top:0}
+
+.wizard-reconnect-feedback{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.wizard-reconnect-feedback span{flex:1;min-width:190px}.wizard-reconnect-button{min-height:34px;padding:7px 10px;font-size:12px}
+
+.encryption-review .vault-check-disabled{color:var(--text-muted);cursor:not-allowed}.encryption-review .vault-check-disabled input{opacity:.45;cursor:not-allowed}.encryption-setup{margin-top:5px;min-height:36px;padding:8px 12px}
+
+/* Keep the select indicator comfortably inside the field on every platform. */
+.settings-option select,.restore-controls select{appearance:none;min-width:100px;padding:7px 32px 7px 10px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23625f76' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 6 5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:12px;cursor:pointer}
+[data-theme="dark"] .settings-option select,[data-theme="dark"] .restore-controls select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23c4c0d8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 6 5 5 5-5'/%3E%3C/svg%3E")}
+.settings-option>span{min-width:0}.settings-option select{flex:none}.location-chip .location-chevron{flex:none;margin-left:auto}

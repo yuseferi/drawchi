@@ -42,7 +42,7 @@ In another terminal, from the repository root:
 TOK="$(gh auth token)" DRAWCHI_URL=http://127.0.0.1:4182/ npm --prefix scripts/assets run screenshot
 ```
 
-The script launches a fresh headless Chrome context, seeds five tagged sessions, and captures the workspace at 1440 × 900 with device scale factor 2. With `TOK` set it also captures the empty token step and uses the private throwaway `yuseferi/drawchi-e2e` repository to reach the review step; it never presses Save here. No token appears in the screenshots. Without `TOK`, only the workspace is captured. Set `CHROME_PATH` to use another Chrome installation. Stop the preview server after capture.
+The script launches a fresh headless Chrome context, seeds five tagged sessions, and captures the workspace at 1440 × 900 with device scale factor 2. With `TOK` set it also captures the empty token step and uses the private throwaway `yuseferi/drawchi-e2e` repository to reach the review step; it never presses Save. No token appears in the screenshots. Without `TOK`, only the workspace is captured. Set `CHROME_PATH` to use another Chrome installation. Stop the preview server after capture.
 
 To re-record the demo, serve the build and run the recorder, then trim with its
 printed offsets (details in `docs/launch/demo-gif.md`):

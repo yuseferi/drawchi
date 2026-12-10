@@ -1,21 +1,17 @@
 # Demo GIF / video
 
-The product's best three seconds are the new connect-shapes interaction: hover a
-border, an arrow appears, a rectangle arrives already joined. A GIF of that
-outperforms any screenshot in a README, a Show HN comment, a Reddit post, and a
-Product Hunt gallery.
+Show how to connect two shapes with Excalidraw's arrow tool, then sync the drawing
+to GitHub. Re-record the archived quick-connect demo before publishing it again.
 
-Target: **12–15 s, 1280×800, under 2.5 MB** as GIF, plus an MP4 for X/LinkedIn.
+Record at **1280×800**. Keep the GIF under 2.5 MB, and export an MP4 for X/LinkedIn.
 
 ## Shot list
 
-| Time | Beat | What must read on screen |
+| Step | Beat | What must read on screen |
 |---|---|---|
-| 0.0–2.0 s | A drawing already has two titled shapes ("Ingest", "Warehouse") | It's a real drawing, not a blank canvas |
-| 2.0–5.5 s | Hover the border of "Ingest"; the arrow handle appears; click it | The pointer is visible; the hover affordance is unmistakable |
-| 5.5–8.0 s | Drag the arrow's end onto "Warehouse"; it snaps to the middle of the edge | The snap is the payoff — hold for a beat so the eye sees it |
-| 8.0–11.0 s | Hover the border again, click the connected-shape handle; a new box appears joined by an arrow; type "Cache" | Typing shows it's a normal editable shape |
-| 11.0–13.5 s | Press the sync shortcut / click Push; header flips to "Saved" | Answers "where did it go?" without a caption |
+| 1 | Open on two titled shapes ("Ingest", "Warehouse") | The drawing is already on screen |
+| 2 | Draw an arrow from "Ingest" to "Warehouse" | Hold for a beat so the connection is visible |
+| 3 | Click Sync and show the confirmation | The drawing is saved to the repo |
 
 Do not show menus, settings, or the wizard. One story: draw a connection, save it.
 
@@ -32,13 +28,11 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="/Applications/Google Chrome.app/Contents/Ma
   node e2e/scripts/demo.mjs
 ```
 
-It prints the offset of the beat inside the recording, for example
-`{"videoStartOffsetSec":9.97,"beatLengthSec":6.9,...}`. Feed those to the
-converter:
+The recorder prints `videoStartOffsetSec` and `beatLengthSec`. Use the values
+from your run to trim the recording:
 
 ```sh
-e2e/scripts/demo-gif.sh 9.97 6.9      # writes docs/assets/demo.{gif,mp4}, demo-poster.png
-FPS=20 WIDTH=1100 e2e/scripts/demo-gif.sh 9.97 6.9   # overrides
+e2e/scripts/demo-gif.sh <videoStartOffsetSec> <beatLengthSec>
 ```
 
 Two things the script has to work around, both learned the hard way:
@@ -48,8 +42,7 @@ Two things the script has to work around, both learned the hard way:
   visible. Without it the GIF looks like the shapes move themselves.
 - **The drawing stays right of the sidebar and clear of the style panel.**
   Excalidraw opens a properties panel over the left of the canvas while an
-  element is selected, and every quick-add click is a real click at a coordinate
-  — so each beat ends by clearing the selection before the next one starts.
+  element is selected, so clear the selection before syncing.
 
 GIF compression: encode a per-video palette (`palettegen`) and dither with
 `bayer`; the default palette turns the violet UI into mush. 960px wide at 15fps
@@ -57,7 +50,7 @@ lands around 1 MB for seven seconds, which is the budget.
 
 ## Where each file goes
 
-- `docs/assets/demo.gif` — README, directly under the hero paragraph.
+- `docs/assets/demo.gif` — posts and galleries that support GIFs.
 - `docs/assets/demo.mp4` — Show HN comment, Reddit, LinkedIn, X.
 - `docs/assets/demo-poster.png` — first frame, for pages that don't autoplay.
 - Product Hunt gallery — upload the GIF (PH accepts it) plus the poster.

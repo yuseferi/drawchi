@@ -55,6 +55,7 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Changed
 
+- **Canvas connections.** Restore Excalidraw's default shape and arrow interactions by removing quick-connect handles, their shortcuts, and automatic edge centering.
 - **Smaller, faster-loading engine.** The Wasm build now uses browser `fetch` instead of
   Go's `net/http`, cutting the download from about 12 MB to 5.8 MB (3.4 MB to 1.7 MB
   gzipped).
@@ -76,8 +77,6 @@ Conventional Commit messages. Each release's notes are on the
 - **GitHub walkthrough.** Follow an illustrated guide to save an editable drawing alongside your code.
 - **Try a sample drawing.** Start with a blank canvas or open an editable sample that saves in your browser.
 - **Share drawings.** Copy a link or export a file from the new Share menu, and see a drawchi preview when sharing the app.
-- **Quickly connect shapes.** Hover over a shape's border or select it to add an arrow or a connected rectangle, with keyboard access and shortcuts.
-- **Neater arrow connections.** Newly drawn arrows snap to the middle of a shape's edge when drawn nearby.
 - **Support drawchi.** Find the GitHub Sponsors link in the sidebar and README.
 - **Create a Google Drive folder from the Save to… wizard.** Type a name and click **Create
   folder**, in My Drive or inside the folder you picked. Useful when your Drive has no folder

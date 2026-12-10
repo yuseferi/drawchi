@@ -32,8 +32,6 @@ What it does that the plain editor doesn't:
 - Tags and full-text search across drawings (Cmd+K).
 - Offline: installable PWA, and it keeps working with no connection.
 - A CLI and an MCP server, so an AI agent can create and edit the same files.
-- New in this release: hover a shape's border to add a connected arrow or
-  rectangle Miro-style, and hand-drawn arrows snap to the middle of the edge.
 
 GitHub uses a fine-grained token limited to the repos you choose; Drive uses
 `drive.file`, so it only sees files drawchi created or you picked. There is no

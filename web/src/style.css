@@ -122,41 +122,6 @@ button:focus-visible,input:focus-visible,[role=button]:focus-visible{outline:2px
 .wizard-drive-account .account-actions .account-status-attention{background:#fff3de;color:#805316;padding:5px 8px}
 .wizard-drive-account .account-actions button:hover:not(:disabled){text-decoration:underline}
 [data-theme="dark"] .wizard-drive-account .account-actions .account-status-attention{background:#5a4225;color:#ffe0a8}
-.canvas-quick-add {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  pointer-events: none;
-}
-.canvas-quick-add-actions {
-  position: absolute;
-  display: flex;
-  gap: 4px;
-  transform: translate(-50%, -50%);
-}
-.canvas-quick-add-actions.vertical { flex-direction: column; }
-.canvas-quick-add-button {
-  pointer-events: auto;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 1px solid #d9d7ed;
-  border-radius: 50%;
-  background: #fff;
-  color: #4a47b1;
-  box-shadow: 0 2px 8px #29264226;
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
-}
-.canvas-quick-add-button:hover, .canvas-quick-add-button:focus-visible {
-  background: #4a47b1;
-  color: #fff;
-  box-shadow: 0 3px 12px #4a47b140;
-  outline: 2px solid #b6b3ed;
-  outline-offset: 2px;
-}
 
 .sidebar-page-links { white-space: nowrap; }
 .sidebar-page-links .sidebar-sponsor { display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; }

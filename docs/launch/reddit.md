@@ -22,9 +22,6 @@ the same drawings.
 No account, no server, no analytics. MIT.
 https://drawchi.app — code: https://github.com/yuseferi/drawchi
 
-New this week: hovering a shape's border now offers an arrow or a connected
-rectangle, and hand-drawn arrows snap to the middle of the edge they bind to.
-
 Happy to hear what's missing for your workflow.
 
 ## r/selfhosted

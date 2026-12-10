@@ -23,8 +23,6 @@ No account. No server. Your drawings go only where you send them.
 
 ---
 
-![Connecting two shapes in drawchi: hover a shape border to add an arrow or a connected shape, and hand-drawn arrows snap to the middle of the edge](docs/assets/demo.gif)
-
 Excalidraw is the fastest way to think on a canvas. But the browser tab holds one scene at a
 time, and the diagrams you export end up in a Downloads folder, far from the code and documents
 they explain.

@@ -32,9 +32,8 @@ Privacy
    drawings in your own repo."
 3. **History drawer** with a restored revision. Caption: "Version history, no
    spreadsheet of filenames."
-4. **Quick-connect GIF:** hover a shape border → arrow → connected rectangle.
-   Caption: "Connect shapes without leaving the canvas." (Use the demo GIF from
-   `demo-gif.md`; PH supports GIF in the gallery.)
+4. **Canvas GIF:** draw an arrow between two shapes and sync to GitHub.
+   Caption: "Draw in Excalidraw, save to your repo." (Record using `demo-gif.md`.)
 5. **Offline / installed PWA.** Caption: "Works on a plane."
 
 Do not put small text in the images; everything is viewed at ~300px wide.

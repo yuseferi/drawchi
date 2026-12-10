@@ -114,8 +114,7 @@ await sleep(5200); // let the "Drawing synced." toast leave the frame
 // ---- beats kept in the GIF ----
 const beatStart = Date.now();
 
-// Hand-drawn arrow, dropped deliberately off-centre: it snaps to the middle of
-// each border.
+// Connect the two shapes with Excalidraw's arrow tool.
 await page.keyboard.press('a');
 await page.mouse.move(675, 352);
 await sleep(250);
@@ -126,20 +125,6 @@ await sleep(240);
 await page.keyboard.press('v');
 await page.mouse.click(1050, 200); // empty canvas, clear of the toast and the
 await sleep(900);                  // style panel that a selection opens
-
-// Hover the right border of "Ingest": the arrow and connected-shape handles
-// appear. Add the connected rectangle and label it.
-await page.mouse.move(760, 292, { steps: 10 });
-await sleep(900);
-await page.getByRole('button', { name: 'Add connected shape' }).click({ timeout: 8000 });
-await sleep(700);
-await page.mouse.dblclick(900, 292);
-await page.keyboard.type('Cache', { delay: 75 });
-await page.keyboard.press('Escape');
-await sleep(250);
-await page.keyboard.press('Escape');
-await page.mouse.click(1050, 200);
-await sleep(700);
 
 // Sync ends the story: the drawing lives in the repo now.
 await page.locator('header').getByRole('button', { name: 'Sync', exact: true }).click();

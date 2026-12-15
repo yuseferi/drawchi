@@ -466,16 +466,16 @@ export default function App() {
       const vaultStatus = dataOrThrow(await api!.getVaultStatus());
       if (state === 'locked' || (current.location.encrypted && vaultStatus?.enabled && !vaultStatus.unlocked)) { setAccounts(freshAccounts); if (vaultStatus) setVault(vaultStatus); if (!background) throw Object.assign(new Error('Unlock drawchi.'), { code: 'locked' }); return; }
       if (state !== 'ok') { setAccounts(freshAccounts); return; }
-      if (mode === 'push') destination = syncDestination(current.location);
+      const syncKey = syncDestination(current.location);
+      if (mode === 'push') destination = syncKey;
       let previewScene: Session | null = null;
       if (mode === 'push' && settings.previewFormat !== 'none') previewScene = current;
       const syncResult = await api!.syncSession(id, mode);
       if (!syncResult.ok && syncResult.code === 'locked' && background) { const status = dataOrThrow(await api!.getVaultStatus()); if (status) setVault(status); await refreshAccounts(); return; }
       if (!syncResult.ok && syncResult.code === 'auth_required') { if (destination) markFailed(destination); try { await refreshAccounts(); } catch { /* Keep the existing storage state if accounts cannot be refreshed. */ } return; }
       const result = remoteResult(syncResult, accountId);
-      const completedDestination = destination;
-      if (result && completedDestination) setFailedSyncs(previous => {
-        if (previous[id] !== completedDestination) return previous;
+      if (result) setFailedSyncs(previous => {
+        if (previous[id] !== syncKey) return previous;
         const next = { ...previous };
         delete next[id];
         return next;

@@ -540,6 +540,25 @@ test('a failed GitHub sync is labelled separately and can be retried', async ({ 
   await expect(header.getByRole('button', { name: 'Sync', exact: true })).toBeVisible();
 });
 
+test('pulling a current GitHub version clears an earlier push failure', async ({ page, cloud }) => {
+  await open(page); await create(page); await github(page);
+  const header = page.locator('header');
+  const status = header.getByRole('group', { name: 'Drawing save status' });
+  await page.locator('.excalidraw canvas.interactive').click();
+  await draw(page);
+  await expect(status).toContainText('Changes not synced to GitHub');
+  await page.route('https://api.github.com/**/contents/**', route => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    return route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, json: { message: 'Server error' } });
+  });
+  await header.getByRole('button', { name: 'Sync', exact: true }).click();
+  await expect(status).toContainText('GitHub sync failed');
+  await header.getByRole('button', { name: 'Pull latest' }).click();
+  await page.getByRole('dialog', { name: 'Replace your unsynced changes?' }).getByRole('button', { name: 'Keep a copy and replace' }).click();
+  await expect(status).toContainText('Saved to GitHub');
+  await expect(header.getByRole('button', { name: 'Sync', exact: true })).toBeVisible();
+});
+
 test('going offline with unsynced edits pauses GitHub sync without hiding the local save', async ({ page, context, cloud }) => {
   await open(page); await create(page); await github(page);
   const status = page.locator('header').getByRole('group', { name: 'Drawing save status' });

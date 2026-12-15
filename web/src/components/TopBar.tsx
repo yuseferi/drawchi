@@ -9,10 +9,11 @@ export function StatusBadge({ status }: { status: SessionMeta['syncStatus'] }) {
   return <span className={`status status-${status}`}><span />{label}</span>;
 }
 
-export default function TopBar({ active, storage, storageLoading, vault, onVault, tags, tagFocus, onRename, onSetTags, onMenu, onPush, onPull, onExport, onHistory, online, syncLabel, exportDark, onExportDark, onSettings, onChangeLocation, onMoveBrowser, onSnapshotScene, busy }: {
+export default function TopBar({ active, storage, storageLoading, vault, onVault, tags, tagFocus, onRename, onSetTags, onMenu, onPush, onPull, onExport, onHistory, online, syncLabel, exportDark, onExportDark, onSettings, onChangeLocation, onMoveBrowser, onSnapshotScene, onStartRoom, busy }: {
   active: Session | null; storage: StorageState; storageLoading: boolean; vault: VaultStatus; onVault: () => void; tags: { tag: string; count: number }[]; tagFocus: number;
   onRename: (id: string, title: string) => void; onSetTags: (id: string, tags: string[]) => Promise<void>;
   onSnapshotScene: () => Promise<string>;
+  onStartRoom?: () => void;
   onMenu: () => void; onPush: () => void; onPull: () => void; onExport: (format: 'json' | 'png' | 'svg' | 'copy') => void; onHistory: () => void; online: boolean; syncLabel: string; exportDark: boolean; onExportDark: (value: boolean) => void; onSettings: () => void; onChangeLocation: () => void; onMoveBrowser: () => void; busy: boolean;
 }) {
   const [editing, setEditing] = useState(false);
@@ -135,6 +136,7 @@ export default function TopBar({ active, storage, storageLoading, vault, onVault
       {active && <div className="share-control" ref={shareControl}><button ref={shareTrigger} className="top-action" onClick={() => { setShareOpen(open => !open); setShareFallback(''); setShareMessage(''); }} disabled={busy} aria-label="Share" title="Share" aria-expanded={shareOpen} aria-controls="share-menu"><Share2 size={16}/><span>Share</span></button>{shareOpen && <div className="share-menu" id="share-menu" aria-label="Share drawing">
         <button className="share-primary" disabled={shareBusy} onClick={() => void copySnapshot()}>{shareCopied === 'snapshot' ? <Check size={15}/> : <Copy size={15}/>}<span>{shareBusy ? 'Creating link…' : shareCopied === 'snapshot' ? 'Snapshot link copied' : 'Copy read-only link'}</span></button>
         <p>Anyone with the link can view a read-only snapshot. It won't update when you edit this drawing.</p>
+        {onStartRoom && <button disabled={shareBusy || !online} onClick={() => { setShareOpen(false); onStartRoom(); }}>Start live room</button>}
         {shareUrl && <button disabled={shareBusy} onClick={() => void copyLink(shareUrl, 'file')}>{shareCopied === 'file' ? <Check size={15}/> : <Copy size={15}/>}<span>{shareCopied === 'file' ? 'File link copied' : 'Copy file link'}</span></button>}
         {shareCopied && <span className="share-status" role="status">Link copied</span>}
         {shareMessage && <p className="share-warning" role="status">{shareMessage}</p>}

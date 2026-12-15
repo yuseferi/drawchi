@@ -1,6 +1,6 @@
 # Privacy
 
-drawchi has no server, no accounts, no analytics, and no telemetry. This page lists
+drawchi's workspace is served as static files. There are no drawchi accounts, analytics, or telemetry. This page lists
 everything it stores and every network request it makes.
 
 ## Stored in your browser
@@ -66,8 +66,12 @@ and then in plain text, so store that file carefully. Nothing is uploaded anywhe
 | `api.github.com` | Connecting, the pickers, the connection check, sync, Library | Your token in the `Authorization` header; scene content on save. The connection check also uploads one tiny unreferenced blob to test write access |
 | `accounts.google.com`, `apis.google.com` | Only after you choose **Google Drive** | Google's sign-in and Picker scripts load from Google, and the sign-in popup is Google's page |
 | `www.googleapis.com` | Drive sync, Library, import | Your Google access token; scene content on save. The `drive` scope grants broad Drive access for folder browsing and management |
+| Configured collaboration relay | Only when you start or join a live room | A random room identifier, encrypted edits and cursors, and normal connection metadata. The relay does not receive the encryption key, storage credentials, or plaintext scene |
 
-Nothing else. Excalidraw's own collaboration and sharing backends are not used.
+Excalidraw's own collaboration and sharing backends are not used. Anyone with a live-room
+invite can read and edit while the room is open. Invites carry a key in the URL fragment;
+keep them between the people you want in the room. The relay can see connection timing,
+message sizes, and the room identifier, and does not store the drawing.
 
 ## Revoking access
 

@@ -64,6 +64,8 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Added
 
+- **Temporary live rooms.** Hosts can enable an optional encrypted relay for real-time editing, then apply the result or save it as a separate drawing.
+
 - **Read-only board links.** Copy a link that opens a read-only snapshot of any drawing,
   including browser-only ones. The scene is compressed into the URL fragment, and viewers
   can save a copy to edit.

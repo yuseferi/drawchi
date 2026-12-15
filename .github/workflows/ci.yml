@@ -62,6 +62,8 @@ jobs:
       VITE_GOOGLE_CLIENT_ID: e2e-client
       VITE_GOOGLE_API_KEY: e2e-key
       VITE_GOOGLE_APP_ID: '123456'
+      VITE_COLLAB_RELAY_URL: ws://localhost:4310
+      DRAWCHI_COLLAB_TEST: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -75,10 +77,14 @@ jobs:
           cache-dependency-path: |
             web/package-lock.json
             e2e/package-lock.json
+            collaboration-relay/package-lock.json
       - run: npm ci
         working-directory: web
       - run: npm ci
         working-directory: e2e
+      - run: npm ci
+        working-directory: collaboration-relay
+      - run: make test-collaboration
       - run: npx playwright install --with-deps chromium
         working-directory: e2e
       - name: Install Binaryen 132

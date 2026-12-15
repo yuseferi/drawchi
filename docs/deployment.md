@@ -83,6 +83,44 @@ example.com {
 output directory `web/dist`. The build image needs Go. If it doesn't have it, build in CI and
 upload `web/dist`.
 
+## Optional live collaboration
+
+The workspace does not require a relay. To enable **Share → Start live room**, deploy the
+Node relay separately and set `VITE_COLLAB_RELAY_URL` before building the static app. The
+configured URL is public. For example, if your app is at `https://drawchi.example`:
+
+```sh
+npm --prefix collaboration-relay ci
+HOST=127.0.0.1 PORT=8787 ALLOWED_ORIGINS=https://drawchi.example npm --prefix collaboration-relay start
+```
+
+Put an HTTPS reverse proxy in front of port 8787 with WebSocket upgrades enabled. Use an
+exact origin allowlist (comma-separated for multiple sites, without trailing slashes).
+Configure your build with `VITE_COLLAB_RELAY_URL=wss://relay.example`. For GitHub Actions
+release and Pages builds, set it as a repository variable. For local development use
+`ws://localhost:8787` and add your local app's origin to `ALLOWED_ORIGINS`.
+
+The relay limits rooms and connections per client address. To make those limits apply
+per visitor behind a reverse proxy, bind the relay so only the proxy can reach it, set
+`TRUSTED_PROXY_ADDRESS` to the proxy's socket address, and have the proxy overwrite
+`X-Real-IP` with the visitor's address. The allowlist blocks cross-origin browser access;
+it is not an authentication mechanism for non-browser clients.
+
+The relay serves `GET /healthz`, holds rooms in memory, and forwards only encrypted room
+traffic. A room supports up to eight participants including the host and a 5 MiB maximum
+message size. A client leaving or disconnecting stops receiving updates; if the host
+leaves, the room ends for everyone.
+The last visible canvas stays available for an explicit save as long as the browser tab
+remains open. A relay restart ends every room. Avoid logging the room path in your proxy;
+it contains the room identifier. The encryption key stays in the link fragment and is
+never sent to the relay.
+
+With Node 26 and the relay dependencies installed, run `make test-collaboration` to check
+relay behavior and browser message encryption without starting the workspace.
+To exercise the room in two browser contexts, build with `VITE_COLLAB_RELAY_URL=ws://localhost:4310`
+and run `DRAWCHI_COLLAB_TEST=1 npx playwright test tests/live-room.spec.ts` from `e2e/`.
+Playwright starts the local relay for this check.
+
 ## Storage is per origin
 
 Sessions live in the browser storage of the origin that served the app. Moving from

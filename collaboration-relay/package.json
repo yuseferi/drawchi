@@ -1,0 +1,18 @@
+{
+  "name": "drawchi-collaboration-relay",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-knowledge WebSocket relay for drawchi live collaboration",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test server.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "8.23.2"
+  }
+}

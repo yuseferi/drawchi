@@ -1,6 +1,6 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: wasm dev build e2e test fuzz fmt-check check clean
+.PHONY: wasm dev build e2e test test-collaboration fuzz fmt-check check clean
 
 wasm:
 	@mkdir -p web/public
@@ -34,6 +34,10 @@ test:
 	go test ./...
 	go vet ./...
 	GOOS=js GOARCH=wasm go vet ./...
+
+test-collaboration:
+	npm --prefix collaboration-relay test
+	node --test web/test/liveCollaboration.test.mjs
 
 FUZZTIME ?= 30s
 fuzz:

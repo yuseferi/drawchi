@@ -18,9 +18,13 @@ One-time repository settings:
 2. **Settings → Environments → github-pages:** allow deployments from `main` and from tags
    matching `v*`. The release workflow deploys from the tag it creates.
 
-If the **pages** job of a release run fails, don't use **Re-run failed jobs**. The re-run
-uploads a second build artifact, and the deploy step then refuses to pick between the two.
-Run **Deploy Pages** with the release tag instead.
+If the **pages** job fails after the release is published, choose **Re-run failed jobs**.
+The retry deploys the existing release tag and selects its own `github-pages-<attempt>`
+artifact, even if artifacts from earlier attempts are still listed.
+
+Rerunning an older run uses its original workflow, which may still use the old artifact
+name. For those runs, or if a retry still fails, run **Deploy Pages** with the
+already-published tag to start a fresh deployment without creating a release.
 
 ## GitHub Pages on your fork
 

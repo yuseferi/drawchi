@@ -110,20 +110,12 @@ and folder from lists.
 ## Roadmap
 
 We're keeping the Excalidraw canvas familiar and improving how you save, find, and
-review drawings. This is the planned order of work; release dates are open.
-
-**Next**
+review drawings.
 
 - [ ] [Show local save and cloud sync status separately](https://github.com/yuseferi/drawchi/issues/24).
 - [ ] [Make GitHub Pages deployments safe to retry](https://github.com/yuseferi/drawchi/issues/25).
-
-**After that**
-
 - [ ] [Pin frequently used drawings](https://github.com/yuseferi/drawchi/issues/26).
 - [ ] [Compare the current drawing with a saved revision](https://github.com/yuseferi/drawchi/issues/27) before restoring.
-
-**Later**
-
 - [ ] [Create new drawings from reusable templates](https://github.com/yuseferi/drawchi/issues/28).
 
 Follow the [roadmap tracking issue](https://github.com/yuseferi/drawchi/issues/29)

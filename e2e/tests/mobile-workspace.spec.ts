@@ -87,6 +87,44 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 375, height: 667 }
   }
 }
 
+test('mobile templates explain the empty state, wrap names and keep removal keyboard-accessible', async ({ page, cloud }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  const sidebar = page.getByRole('button', { name: 'Toggle sidebar' });
+  const templates = page.getByRole('button', { name: 'Drawing templates' });
+  const dialog = page.getByRole('dialog', { name: 'Start from a template' });
+  await sidebar.click(); await templates.click();
+  await expect(dialog.getByText('No templates yet. Start or open a drawing to save it as a template.')).toBeVisible();
+  await expect(dialog.getByText(/aren’t included in workspace backups/)).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Save template' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'New session' }).click();
+  await sidebar.click(); await templates.click();
+  const name = 'Architecture outline for the mobile team and development collaborators';
+  await dialog.getByLabel('Save current drawing as a template').fill(name);
+  await dialog.getByRole('button', { name: 'Save template' }).click();
+  await expect(dialog.getByRole('status')).toContainText('Saved');
+  const title = dialog.locator('.template-title');
+  await expect(title).toHaveText(name);
+  expect(await title.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+
+  const remove = dialog.getByRole('button', { name: `Remove ${name}` });
+  const keep = dialog.getByRole('button', { name: 'Keep' });
+  const confirm = dialog.getByRole('button', { name: `Confirm remove ${name}` });
+  await remove.focus(); await inViewport(remove, page); await page.keyboard.press('Enter');
+  await expect(keep).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(confirm).toHaveCount(0);
+  await expect(remove).toBeFocused();
+  await page.keyboard.press('Enter'); await keep.click();
+  await expect(remove).toBeFocused();
+  await expect(title).toHaveText(name);
+  await page.keyboard.press('Enter'); await confirm.click();
+  await expect(dialog.getByRole('status')).toContainText('Removed');
+  await expect(dialog).toBeFocused();
+});
+
 test('mobile GitHub saving exposes sync and history', async ({ page, cloud }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto('/'); await page.getByRole('button', { name: 'Start drawing' }).click();

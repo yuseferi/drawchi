@@ -195,6 +195,43 @@ test('drawing templates: save, reuse as independent drawings, rename and remove'
   expect((await sessions()).length).toBe(3);
 });
 
+test('opening a template leaves the previous drawing queued for auto-sync', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  const templatesButton = page.getByRole('button', { name: 'Drawing templates' });
+  const templates = page.getByRole('dialog', { name: 'Start from a template' });
+  await templatesButton.click();
+  await templates.getByLabel('Save current drawing as a template').fill('Starter');
+  await templates.getByRole('button', { name: 'Save template' }).click();
+  await expect(templates.getByRole('status')).toContainText('Saved “Starter”');
+  await templates.getByRole('button', { name: 'Close templates' }).click();
+  await github(page);
+
+  await page.evaluate(async () => {
+    const result = await (window as any).drawchi.setSettings(JSON.stringify({ autoSync: true, autoSyncDelaySec: 5 }));
+    if (!result.ok) throw new Error(result.error);
+  });
+  await page.reload();
+  const status = page.getByRole('group', { name: 'Drawing save status' });
+  await expect(status).toContainText('Saved to GitHub');
+  const puts = cloud.puts;
+  await page.locator('.excalidraw canvas.interactive').click();
+  await draw(page);
+  await expect(status).toContainText('Changes not synced to GitHub');
+  await templatesButton.click();
+  expect(cloud.puts).toBe(puts);
+  await templates.getByRole('button', { name: 'Use Starter' }).click();
+  await expect(page.getByRole('button', { name: 'Rename Starter' })).toBeVisible();
+  // The original must still be unsynced after the switch. A PUT while it was
+  // active would exercise the regular editor timer rather than the queue.
+  expect(cloud.puts).toBe(puts);
+
+  await expect.poll(() => cloud.puts, { timeout: 10_000 }).toBe(puts + 1);
+  await expect(page.getByRole('button', { name: 'Rename Starter' })).toBeVisible();
+  const [remote] = [...cloud.files.values()];
+  const scene = JSON.parse(Buffer.from(remote.content, 'base64').toString());
+  expect(scene.elements.filter((element: { isDeleted?: boolean }) => !element.isDeleted)).toHaveLength(1);
+});
+
 test('sessions: rename, add and filter tags, and persist on reload', async ({ page, cloud }) => {
   await open(page); await create(page);
   await page.getByRole('button', { name: 'Rename Untitled drawing' }).click();

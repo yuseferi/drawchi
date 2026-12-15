@@ -438,8 +438,14 @@ export default function App() {
     setReplaceRequest(null);
     await request.run();
   };
+  const queueActiveDrawing = () => {
+    if (!active || !settings.autoSync) return;
+    const lastEdit = lastEditBySession.current.get(active.id) || 0;
+    queueDue.current.set(active.id, lastEdit + (settings.autoSyncDelaySec || 30) * 1000);
+    setQueuePending(true);
+  };
   const create = () => { if (wizardTargetRef.current) return; void action(async () => {
-    if (active && settings.autoSync) { queueDue.current.set(active.id, (lastEditBySession.current.get(active.id) || 0) + (settings.autoSyncDelaySec || 30) * 1000); setQueuePending(true); }
+    queueActiveDrawing();
     const session = dataOrThrow(await api!.createSession('Untitled drawing'));
     if (session) { activate(session); await refreshSessions(); }
   }, true); };
@@ -466,13 +472,15 @@ export default function App() {
     setBusy(true);
     try {
       if (!(await flush())) throw new Error('Could not save changes to your current drawing. Try again before opening a template.');
-      activate(await createLocalDrawing(name, sceneJSON));
+      const drawing = await createLocalDrawing(name, sceneJSON);
+      queueActiveDrawing();
+      activate(drawing);
       setMobileSidebar(false);
       await refreshSessions().catch(showError);
       return true;
     } finally { setBusy(false); }
   };
-  const select = (id: string) => { if (wizardTargetRef.current || id === active?.id || busy || !api) return; const previousId = active?.id; localStorage.setItem(ACTIVE_KEY, id); void action(async () => { try { if (!(await flush(true))) { if (previousId) localStorage.setItem(ACTIVE_KEY, previousId); return; } if (active && settings.autoSync) { queueDue.current.set(active.id, (lastEditBySession.current.get(active.id) || 0) + (settings.autoSyncDelaySec || 30) * 1000); setQueuePending(true); } const session = dataOrThrow(await api!.loadSession(id)); if (session) activate(session); else if (previousId) localStorage.setItem(ACTIVE_KEY, previousId); } catch (e) { if (previousId) localStorage.setItem(ACTIVE_KEY, previousId); throw e; } }); };
+  const select = (id: string) => { if (wizardTargetRef.current || id === active?.id || busy || !api) return; const previousId = active?.id; localStorage.setItem(ACTIVE_KEY, id); void action(async () => { try { if (!(await flush(true))) { if (previousId) localStorage.setItem(ACTIVE_KEY, previousId); return; } queueActiveDrawing(); const session = dataOrThrow(await api!.loadSession(id)); if (session) activate(session); else if (previousId) localStorage.setItem(ACTIVE_KEY, previousId); } catch (e) { if (previousId) localStorage.setItem(ACTIVE_KEY, previousId); throw e; } }); };
   const rename = (id: string, title: string) => void action(async () => { dataOrThrow(await api!.renameSession(id, title)); await refreshSessions(); });
   const updateTags = async (id: string, next: string[]) => {
     if (!api?.setSessionTags) throw new Error('Tags are unavailable. Rebuild the Go engine to use them.');

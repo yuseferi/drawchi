@@ -17,7 +17,7 @@ No account. No server. Your drawings go only where you send them.
 **⭐ If drawchi gives your diagrams a better home, [star it on GitHub](https://github.com/yuseferi/drawchi) to help others find it.**
 
 <a href="https://drawchi.app/"><b>Open drawchi →</b></a>
-&nbsp;·&nbsp; [Features](#what-you-get) &nbsp;·&nbsp; [How it compares](#how-it-compares) &nbsp;·&nbsp; [FAQ](#faq) &nbsp;·&nbsp; [Docs](#documentation)
+&nbsp;·&nbsp; [Features](#what-you-get) &nbsp;·&nbsp; [Roadmap](#roadmap) &nbsp;·&nbsp; [How it compares](#how-it-compares) &nbsp;·&nbsp; [FAQ](#faq) &nbsp;·&nbsp; [Docs](#documentation)
 
 </div>
 
@@ -106,6 +106,20 @@ and folder from lists.
   including encrypted `.excalidraw.enc` files. Works in CI too. [CLI guide](docs/cli.md)
 
 <p align="center"><img src="docs/assets/screenshot-wizard.png" alt="The Save to… wizard, review step: repository, branch, folder, and file name" width="720"></p>
+
+## Roadmap
+
+We're keeping the Excalidraw canvas familiar and improving how you save, find, and
+review drawings.
+
+- [ ] [Show local save and cloud sync status separately](https://github.com/yuseferi/drawchi/issues/24).
+- [ ] [Make GitHub Pages deployments safe to retry](https://github.com/yuseferi/drawchi/issues/25).
+- [ ] [Pin frequently used drawings](https://github.com/yuseferi/drawchi/issues/26).
+- [ ] [Compare the current drawing with a saved revision](https://github.com/yuseferi/drawchi/issues/27) before restoring.
+- [ ] [Create new drawings from reusable templates](https://github.com/yuseferi/drawchi/issues/28).
+
+Follow the [roadmap tracking issue](https://github.com/yuseferi/drawchi/issues/29)
+for progress and discussion about priorities.
 
 ## How it compares
 

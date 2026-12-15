@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import type { DrawchiAPI, SearchHit } from '../types/drawchi';
+import type { DrawchiAPI, SearchHit, SessionMeta } from '../types/drawchi';
 
 function Highlight({ text, query }: { text: string; query: string }) { const index = text.toLocaleLowerCase().indexOf(query.toLocaleLowerCase()); return index < 0 || !query ? <>{text}</> : <>{text.slice(0, index)}<mark>{text.slice(index, index + query.length)}</mark>{text.slice(index + query.length)}</>; }
-export default function CommandPalette({ api, onClose, onSelect, commands }: { api: DrawchiAPI; onClose: () => void; onSelect: (id: string) => void; commands: { label: string; run: () => void; disabled?: boolean }[] }) {
+export default function CommandPalette({ api, onClose, onSelect, commands, pinnedDrawings }: { api: DrawchiAPI; onClose: () => void; onSelect: (id: string) => void; pinnedDrawings: SessionMeta[]; commands: { label: string; run: () => void; disabled?: boolean }[] }) {
   const [query, setQuery] = useState(''); const [hits, setHits] = useState<SearchHit[]>([]); const [index, setIndex] = useState(0); const [error, setError] = useState(''); const input = useRef<HTMLInputElement>(null);
   useEffect(() => { const previous = document.activeElement as HTMLElement | null; input.current?.focus(); return () => previous?.focus(); }, []);
   useEffect(() => { let live = true; setIndex(0); if (!query.trim()) { setHits([]); setError(''); return; } const timer = setTimeout(() => { void api.searchSessions(query.trim()).then(result => { if (!live) return; if (!result.ok) throw new Error(result.error); setHits(result.data || []); setError(''); }).catch(e => { if (live) setError(e instanceof Error ? e.message : String(e)); }); }, 180); return () => { live = false; clearTimeout(timer); }; }, [api, query]);
   const matched = commands.filter(command => !command.disabled && command.label.toLowerCase().includes(query.trim().toLowerCase()));
-  const items = [...hits.map(hit => ({ key: hit.sessionId, run: () => onSelect(hit.sessionId), content: <><strong><Highlight text={hit.title} query={query}/></strong><small>{hit.tags.join(' · ')}{hit.tags.length && hit.snippet ? ' · ' : ''}<Highlight text={hit.snippet} query={query}/></small></> })), ...matched.map(command => ({ key: command.label, run: command.run, content: <><strong>{command.label}</strong><small>Command</small></> }))];
+  // Preserve the engine's relevance order within the pinned and unpinned groups.
+  const pinnedIds = new Set(pinnedDrawings.map(session => session.id));
+  const orderedHits = query.trim() ? [...hits.filter(hit => pinnedIds.has(hit.sessionId)), ...hits.filter(hit => !pinnedIds.has(hit.sessionId))] : [];
+  const pinnedItems = query.trim() ? [] : pinnedDrawings.map(session => ({ key: `pinned:${session.id}`, run: () => onSelect(session.id), content: <><strong>{session.title}</strong><small>Pinned{(session.tags || []).length ? ` · ${session.tags.join(' · ')}` : ''}</small></> }));
+  const items = [...pinnedItems, ...orderedHits.map(hit => ({ key: hit.sessionId, run: () => onSelect(hit.sessionId), content: <><strong><Highlight text={hit.title} query={query}/></strong><small>{hit.tags.join(' · ')}{hit.tags.length && hit.snippet ? ' · ' : ''}<Highlight text={hit.snippet} query={query}/></small></> })), ...matched.map(command => ({ key: command.label, run: command.run, content: <><strong>{command.label}</strong><small>Command</small></> }))];
   // Results can shrink without the query changing (a session deleted elsewhere);
   // keep the highlighted index in range so Enter still runs something.
   useEffect(() => { setIndex(i => Math.max(0, Math.min(i, items.length - 1))); }, [items.length]);

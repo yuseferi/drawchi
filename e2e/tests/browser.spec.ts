@@ -360,6 +360,7 @@ test('history: compare an older revision with the current drawing without writin
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.press('Delete');
   await expect(page.locator('header').getByText('Modified')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Drawing save status' })).toContainText('Saved on this device');
   const currentScene = () => page.evaluate(async () => {
     const api = (window as any).drawchi;
     const id = localStorage.getItem('goexcali_active_session');

@@ -349,6 +349,67 @@ test('history: restore an older revision as modified', async ({ page, cloud }) =
   await expect(page.locator('header').getByText('Modified')).toBeVisible();
 });
 
+test('history: compare an older revision with the current drawing without writing or restoring', async ({ page, cloud }) => {
+  await open(page); await create(page); await github(page);
+  await page.locator('.excalidraw canvas.interactive').click();
+  await draw(page); await page.getByRole('button', { name: 'Sync', exact: true }).click();
+  await expect.poll(() => cloud.commits.length).toBe(2);
+  await expect(page.locator('header').getByText('Synced')).toBeVisible();
+  await page.locator('.excalidraw canvas.interactive').click();
+  // Delete the saved rectangle only in the current drawing.
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Delete');
+  await expect(page.locator('header').getByText('Modified')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Drawing save status' })).toContainText('Saved on this device');
+  const currentScene = () => page.evaluate(async () => {
+    const api = (window as any).drawchi;
+    const id = localStorage.getItem('goexcali_active_session');
+    return (await api.loadSession(id)).data.sceneJSON;
+  });
+  const original = await currentScene();
+  await page.getByRole('button', { name: 'History' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Version history' });
+  await expect(dialog.locator('.revision-row')).toHaveCount(2);
+  const revision = dialog.locator('.revision-row').first();
+  await revision.getByRole('button').click();
+  await expect(dialog.locator('.revision-canvas')).toHaveCount(1);
+  const puts = cloud.puts; const commits = cloud.commits.length;
+  const toggle = dialog.getByRole('button', { name: 'Compare with current drawing' });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.locator('.revision-canvas')).toHaveCount(2);
+  const current = dialog.getByRole('region', { name: 'Current drawing' });
+  await expect(current).toBeVisible();
+  const saved = dialog.getByRole('region', { name: 'Saved revision' });
+  await expect(saved).toBeVisible();
+  await expect(saved.locator('.revision-pane-meta')).not.toHaveText('');
+  const hasInk = (pane: typeof current) => pane.locator('canvas.static').evaluate((canvas: HTMLCanvasElement) => {
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] > 0 && pixels[i] < 100 && pixels[i + 1] < 100 && pixels[i + 2] < 100) return true;
+    }
+    return false;
+  });
+  await expect.poll(() => hasInk(saved)).toBe(true);
+  await expect.poll(() => hasInk(current)).toBe(false);
+  await expect(revision).toHaveClass(/selected/);
+  await expect(dialog.getByRole('button', { name: 'Restore this version' })).toBeEnabled();
+  await page.setViewportSize({ width: 390, height: 800 });
+  const paneToggle = dialog.getByRole('group', { name: 'Choose which drawing to show' });
+  await paneToggle.getByRole('button', { name: 'Current drawing' }).click();
+  await expect(dialog.getByRole('region', { name: 'Current drawing' })).toBeVisible();
+  await expect(saved).toBeHidden();
+  await expect(revision).toHaveClass(/selected/);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(dialog.locator('.revision-canvas')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Close history' }).click();
+  expect(await currentScene()).toBe(original);
+  expect(cloud.puts).toBe(puts); expect(cloud.commits.length).toBe(commits);
+  await expect(page.locator('header .status')).toHaveText('Modified');
+});
+
 async function openDriveAccountStep(page: Page) {
   await page.getByRole('button', { name: 'Save to…' }).click();
   const dialog = page.getByRole('dialog');

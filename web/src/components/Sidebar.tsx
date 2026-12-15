@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, ChevronLeft, FilePenLine, Heart, LockKeyhole, MoreHorizontal, Pencil, Pin, PinOff, Plus, RefreshCw, Tag, Trash2 } from 'lucide-react';
+import { ArrowDownToLine, ChevronLeft, FilePenLine, Heart, LayoutTemplate, LockKeyhole, MoreHorizontal, Pencil, Pin, PinOff, Plus, RefreshCw, Tag, Trash2 } from 'lucide-react';
 import type { DrawchiAPI, Location, RemoteEntry, SessionMeta } from '../types/drawchi';
 import { DRIVE_LIBRARY_LIMIT } from '../limits';
 import { StatusBadge } from './TopBar';
@@ -17,11 +17,11 @@ function timeAgo(value: string) {
 }
 
 export interface LibraryGroup { key: string; location: Location; label: string; entries: RemoteEntry[]; status: 'loading' | 'ready' | 'auth' | 'locked' | 'missing' | 'error'; error?: string }
-export default function Sidebar({ api, thumbnails, backupReminder, onBackup, sessions, pinnedIds, onTogglePin, tags, filter, onFilter, onEditTags, activeId, groups, collapsed, busy, onToggle, onNew, onSelect, onRename, onDelete, onImport, onImportDrive, onRefresh, onReconnect, onRetryGroup, onPrepareGoogle, onSettings, backgroundError }: {
+export default function Sidebar({ api, thumbnails, backupReminder, onBackup, sessions, pinnedIds, onTogglePin, tags, filter, onFilter, onEditTags, activeId, groups, collapsed, busy, onToggle, onNew, onTemplates, onSelect, onRename, onDelete, onImport, onImportDrive, onRefresh, onReconnect, onRetryGroup, onPrepareGoogle, onSettings, backgroundError }: {
   api: DrawchiAPI; thumbnails: Record<string, string>; backupReminder: boolean; onBackup: () => void;
   sessions: SessionMeta[]; pinnedIds: ReadonlySet<string>; onTogglePin: (id: string) => void; activeId?: string; groups: LibraryGroup[]; collapsed: boolean; busy: boolean;
   tags: { tag: string; count: number }[]; filter: string[]; onFilter: (tags: string[]) => void; onEditTags: (id: string) => void;
-  onToggle: () => void; onNew: () => void; onSelect: (id: string) => void; onRename: (id: string, title: string) => void; onDelete: (id: string) => void;
+  onToggle: () => void; onNew: () => void; onTemplates: () => void; onSelect: (id: string) => void; onRename: (id: string, title: string) => void; onDelete: (id: string) => void;
   onImport: (entry: RemoteEntry) => void; onImportDrive: (location: Location) => void; onRefresh: () => void; onReconnect: (group: LibraryGroup) => void; onRetryGroup: (group: LibraryGroup) => void; onPrepareGoogle: () => void; onSettings: () => void; backgroundError: string;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
@@ -49,6 +49,7 @@ export default function Sidebar({ api, thumbnails, backupReminder, onBackup, ses
       <div className="sidebar-content">
       {backgroundError && <div className="sidebar-background-error" role="status">{backgroundError}</div>}
       <button className="new-button" onClick={onNew} disabled={busy}><Plus size={17}/><span>New session</span><span className="new-shortcut">+</span></button>
+      <button className="templates-button" onClick={onTemplates} disabled={busy}><LayoutTemplate size={15}/><span>Drawing templates</span></button>
       <div className="filter-area"><label className="search-label" htmlFor="session-search">Search drawings</label><input id="session-search" className="session-search" type="search" placeholder="Search title, tags or content" value={search} onChange={(e) => setSearch(e.target.value)}/>{(tags.length > 0 || filter.length > 0) && <div className="filter-chips" aria-label="Filter sessions by tag"><button className={`filter-chip ${filter.length === 0 ? 'selected' : ''}`} aria-pressed={filter.length === 0} onClick={() => onFilter([])}>All <span>{sessions.length}</span></button>{tags.map(({ tag, count }) => { const selected = filter.some((t) => t.toLowerCase() === tag.toLowerCase()); return <button key={tag} className={`filter-chip ${selected ? 'selected' : ''}`} aria-pressed={selected} onClick={() => onFilter(selected ? filter.filter((t) => t.toLowerCase() !== tag.toLowerCase()) : [...filter, tag])}>{tag} <span>{count}</span></button>; })}{filter.filter((tag) => !tags.some((t) => t.tag.toLowerCase() === tag.toLowerCase())).map((tag) => <button key={tag} className="filter-chip selected" aria-pressed="true" onClick={() => onFilter(filter.filter((t) => t !== tag))}>{tag} <span>0</span></button>)}</div>}</div>
       <div className="section-heading"><span>YOUR SESSIONS</span><span className="section-count">{sessions.length.toString().padStart(2, '0')}</span></div>
       <div className="sessions-list">

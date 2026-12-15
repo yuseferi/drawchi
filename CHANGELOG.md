@@ -80,6 +80,7 @@ Conventional Commit messages. Each release's notes are on the
 - **GitHub walkthrough.** Follow an illustrated guide to save an editable drawing alongside your code.
 - **Try a sample drawing.** Start with a blank canvas or open an editable sample that saves in your browser.
 - **Pinned drawings.** Keep frequently used drawings at the top of the sidebar and command palette on this device.
+- **Drawing templates.** Save a drawing as a template on this device and start editable copies from it.
 - **Share drawings.** Copy a link or export a file from the new Share menu, and see a drawchi preview when sharing the app.
 - **Support drawchi.** Find the GitHub Sponsors link in the sidebar and README.
 - **Create a Google Drive folder from the Save to… wizard.** Type a name and click **Create

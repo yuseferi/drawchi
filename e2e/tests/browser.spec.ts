@@ -164,6 +164,41 @@ test('pinned drawings: pin via Actions, persist, rank in search, filter by tag a
   await expect(page.getByRole('button', { name: 'Actions for Alpha plan' })).toBeFocused();
 });
 
+test('a stale session list does not remove a newly pinned drawing', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  await page.getByRole('button', { name: 'Rename Untitled drawing' }).click();
+  const title = page.getByLabel('Session title');
+  await title.fill('Earlier drawing'); await title.press('Enter');
+  await expect(page.getByRole('button', { name: 'Rename Earlier drawing' })).toBeVisible();
+
+  await page.evaluate(() => {
+    const app = window as typeof window & { releaseStaleSessions?: () => void };
+    const api = (window as any).drawchi;
+    const list = api.listSessions;
+    api.listSessions = async () => {
+      api.listSessions = list;
+      const snapshot = await list();
+      await new Promise<void>(resolve => { app.releaseStaleSessions = resolve; });
+      return snapshot;
+    };
+    window.dispatchEvent(new StorageEvent('storage', { key: 'goexcali_sessions_index' }));
+  });
+  await page.waitForFunction(() => (window as typeof window & { releaseStaleSessions?: () => void }).releaseStaleSessions !== undefined);
+
+  await create(page);
+  await page.getByRole('button', { name: 'Actions for Untitled drawing' }).click();
+  await page.getByRole('button', { name: 'Pin drawing' }).click();
+  const pinned = page.getByRole('region', { name: 'Pinned drawings' });
+  await expect(pinned.getByText('Untitled drawing')).toBeVisible();
+  await page.evaluate(async () => {
+    (window as typeof window & { releaseStaleSessions?: () => void }).releaseStaleSessions?.();
+    await new Promise(requestAnimationFrame);
+  });
+
+  await page.reload();
+  await expect(pinned.getByText('Untitled drawing')).toBeVisible();
+});
+
 test('GitHub wizard saves a new drawing', async ({ page, cloud }) => {
   await open(page); await create(page); await github(page);
   expect(cloud.puts).toBe(1); expect(cloud.files.size).toBe(1);

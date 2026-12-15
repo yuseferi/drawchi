@@ -234,35 +234,25 @@ export default function App() {
   const libraryGeneration = useRef(0);
 
   const showError = useCallback((error: unknown) => setNotice({ text: message(error), error: true }), []);
-  const savePins = useCallback((next: Set<string>) => {
+  const updatePin = (id: string, pinned: boolean) => {
+    const next = readPins();
+    if (pinned === next.has(id)) return;
+    if (pinned) next.add(id);
+    else next.delete(id);
     try {
       localStorage.setItem(PINNED_KEY, JSON.stringify([...next]));
       setPinnedIds(next);
     } catch {
       showError('Could not update pinned drawings on this device.');
     }
-  }, [showError]);
-  const updatePin = (id: string, pinned: boolean) => {
-    const next = readPins();
-    if (pinned === next.has(id)) return;
-    if (pinned) next.add(id);
-    else next.delete(id);
-    savePins(next);
   };
-  const prunePins = useCallback((list: SessionMeta[]) => {
-    const pins = readPins();
-    if (!pins.size) return;
-    const next = new Set(list.filter(session => pins.has(session.id)).map(session => session.id));
-    if (next.size !== pins.size) savePins(next);
-  }, [savePins]);
   const refreshSessions = useCallback(async () => {
     if (!api) return;
     const list = dataOrThrow(await api.listSessions()) || [];
     setSessions(list);
-    prunePins(list);
     if (api.listTags) setTags(dataOrThrow(await api.listTags()) || []);
     setActive((current) => { const meta = list.find((item) => item.id === current?.id); return current && meta ? { ...current, ...meta } : current; });
-  }, [api, prunePins]);
+  }, [api]);
   // Another tab saved, renamed or synced something: keep this tab's list and badges current.
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
@@ -341,7 +331,6 @@ export default function App() {
       try {
         const list = dataOrThrow(await api.listSessions()) || [];
         setSessions(list);
-        prunePins(list);
         if (api.listTags) { try { setTags(dataOrThrow(await api.listTags()) || []); } catch { setBackgroundError("Couldn't load your tags. Reload this page to try again."); } }
         const remembered = localStorage.getItem(ACTIVE_KEY);
         const id = list.find((s) => s.id === remembered)?.id || list[0]?.id;
@@ -354,7 +343,7 @@ export default function App() {
       } catch { setBackgroundError("Couldn't load storage settings. Reload this page to try again."); }
       finally { setWorkspaceReady(true); }
     })();
-  }, [api, refreshAccounts, prunePins]);
+  }, [api, refreshAccounts]);
 
   const flush = useCallback(async (explicit = false) => {
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }

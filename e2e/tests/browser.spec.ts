@@ -479,6 +479,81 @@ test('offline shows status and disables pull', async ({ page, context, cloud }) 
   await expect(page.getByRole('button', { name: 'Pull latest' })).toBeDisabled();
 });
 
+test('header offers a local retry without syncing to GitHub', async ({ page, cloud }) => {
+  await open(page); await create(page); await github(page);
+  const header = page.locator('header');
+  const status = header.getByRole('group', { name: 'Drawing save status' });
+  await expect(status).toContainText('Saved on this device');
+  await expect(status).toContainText('Saved to GitHub');
+  const puts = cloud.puts;
+  await page.evaluate(() => { const api = (window as any).drawchi; (window as any).__saveSession = api.saveSession; api.saveSession = async () => ({ ok: false, error: 'Disk full' }); });
+  try {
+    await page.locator('.excalidraw canvas.interactive').click();
+    await draw(page);
+    await expect(status).toContainText('Could not save on this device');
+    await expect(status).not.toContainText('Saved on this device');
+    await expect(status).not.toContainText('Saved to GitHub');
+    await expect(header.getByText('Modified', { exact: true })).toBeVisible();
+    await expect(header.getByText('Synced', { exact: true })).toHaveCount(0);
+  } finally {
+    await page.evaluate(() => { (window as any).drawchi.saveSession = (window as any).__saveSession; delete (window as any).__saveSession; });
+  }
+  await header.getByRole('button', { name: 'Retry saving on this device' }).click();
+  await expect(status).toContainText('Saved on this device');
+  await expect(status).toContainText('Changes not synced to GitHub');
+  await expect(header.getByRole('button', { name: 'Retry saving on this device' })).toHaveCount(0);
+  expect(cloud.puts).toBe(puts);
+});
+
+test('a failed GitHub sync is labelled separately and can be retried', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  await page.getByRole('button', { name: 'Rename Untitled drawing' }).click();
+  const title = page.getByLabel('Session title');
+  await title.fill('Remote drawing');
+  await title.press('Enter');
+  await github(page);
+  const header = page.locator('header');
+  const status = header.getByRole('group', { name: 'Drawing save status' });
+  await page.locator('.excalidraw canvas.interactive').click();
+  await draw(page);
+  await expect(status).toContainText('Saved on this device');
+  await expect(status).toContainText('Changes not synced to GitHub');
+  let failing = true;
+  await page.route('https://api.github.com/**/contents/**', route => {
+    if (!failing || route.request().method() !== 'PUT') return route.fallback();
+    return route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ message: 'Server error' }) });
+  });
+  await header.getByRole('button', { name: 'Sync', exact: true }).click();
+  await expect(status).toContainText('GitHub sync failed');
+  await expect(status).toContainText('Saved on this device');
+  await expect(header.getByRole('button', { name: 'Retry sync' })).toBeVisible();
+
+  await create(page);
+  await expect(status).toHaveText('Saved on this device');
+  await page.getByRole('button', { name: /Remote drawing.*Modified/ }).click();
+  await expect(status).toContainText('GitHub sync failed');
+
+  failing = false;
+  await header.getByRole('button', { name: 'Retry sync' }).click();
+  await expect(status).toContainText('Saved to GitHub');
+  await expect(header.getByText('Synced', { exact: true })).toBeVisible();
+  await expect(header.getByRole('button', { name: 'Sync', exact: true })).toBeVisible();
+});
+
+test('going offline with unsynced edits pauses GitHub sync without hiding the local save', async ({ page, context, cloud }) => {
+  await open(page); await create(page); await github(page);
+  const status = page.locator('header').getByRole('group', { name: 'Drawing save status' });
+  await context.setOffline(true);
+  await expect(page.getByText('Offline', { exact: true })).toBeVisible();
+  await page.locator('.excalidraw canvas.interactive').click();
+  await draw(page);
+  await expect(status).toContainText('Saved on this device');
+  await expect(status).toContainText('GitHub sync paused');
+  await context.setOffline(false);
+  await expect(page.getByText('Offline', { exact: true })).toHaveCount(0);
+  await expect(status).toContainText('Changes not synced to GitHub');
+});
+
 test('export downloads an SVG', async ({ page, cloud }) => {
   await open(page); await create(page); await draw(page);
   await page.getByRole('button', { name: 'Export', exact: true }).click();

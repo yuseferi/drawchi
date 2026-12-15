@@ -64,6 +64,8 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Added
 
+- **Drawing save status.** See whether your latest edits are saved on this device or synced to GitHub or Google Drive, and retry a failed save from the workspace header.
+
 - **Read-only board links.** Copy a link that opens a read-only snapshot of any drawing,
   including browser-only ones. The scene is compressed into the URL fragment, and viewers
   can save a copy to edit.

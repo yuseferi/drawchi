@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { LoaderCircle, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { deleteTemplate, listTemplates, loadTemplate, renameTemplate, saveTemplate } from '../drawingTemplates';
 
@@ -22,9 +22,12 @@ export default function TemplatesDialog({ sourceTitle, getCurrentScene, onCreate
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [removing, setRemoving] = useState<string | null>(null);
+  const keepButton = useRef<HTMLButtonElement>(null);
+  const returnToRemove = useRef<string | null>(null);
   const dialog = useRef<HTMLElement>(null);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useLayoutEffect(() => { if (removing) keepButton.current?.focus(); }, [removing]);
 
   const refresh = useCallback(async () => {
     setLoading(true); setLoadError('');
@@ -74,35 +77,49 @@ export default function TemplatesDialog({ sourceTitle, getCurrentScene, onCreate
     await refresh();
     if (alive.current) { setRemoving(null); setStatus(`Removed “${template.name}”.`); }
   }, 'Could not remove the template.');
+  const cancelRemoval = () => {
+    returnToRemove.current = removing;
+    setRemoving(null);
+  };
 
-  return <div className="modal-backdrop"><section ref={dialog} tabIndex={-1} className="modal storage-modal templates-modal" role="dialog" aria-modal="true" aria-labelledby="templates-title" onKeyDown={e => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); onClose(); } }}>
+  return <div className="modal-backdrop"><section ref={dialog} tabIndex={-1} className="modal storage-modal templates-modal" role="dialog" aria-modal="true" aria-labelledby="templates-title" onKeyDown={e => {
+    if (e.key !== 'Escape' || busy) return;
+    e.stopPropagation();
+    if (removing) cancelRemoval();
+    else onClose();
+  }}>
     <div className="modal-top"><span className="eyebrow">DRAWING TEMPLATES</span><button className="icon-button" aria-label="Close templates" disabled={busy} onClick={onClose}><X size={19}/></button></div>
     <h2 id="templates-title">Start from a template</h2>
-    <p className="modal-intro">Templates are stored in this browser. Using one creates a separate new drawing, so editing the copy never changes the template.</p>
-    {getCurrentScene ? <form className="wizard-field template-save" onSubmit={save}>
+    <p className="modal-intro">Templates stay in this browser and aren’t included in workspace backups. Using one creates a separate drawing.</p>
+    {getCurrentScene && <form className="wizard-field template-save" onSubmit={save}>
       <label htmlFor="template-name">Save current drawing as a template</label>
       <div className="template-save-row"><input id="template-name" autoComplete="off" maxLength={MAX_NAME} value={name} disabled={busy} onChange={e => setName(e.target.value)} placeholder="Template name"/><button className="button button-dark" disabled={busy || !name.trim()}><Plus size={15}/> Save template</button></div>
-    </form> : <p className="settings-empty">Open a drawing to save it as a template.</p>}
+    </form>}
     <h3 className="settings-label">YOUR TEMPLATES</h3>
     <div className="template-list" aria-busy={loading || busy}>
       {loading ? <p className="settings-empty"><LoaderCircle className="spin" size={14}/> Loading templates…</p>
         : loadError ? <div className="form-feedback error" role="alert"><span>{loadError}</span><button className="text-button" disabled={busy} onClick={() => void refresh()}>Retry</button></div>
-        : templates.length === 0 ? <p className="settings-empty">No templates yet. Save a drawing above to reuse it later.</p>
+        : templates.length === 0 ? <p className="settings-empty">No templates yet. {getCurrentScene ? 'Save the current drawing above to reuse it later.' : 'Start or open a drawing to save it as a template.'}</p>
         : templates.map(template => <div className="account-row template-row" key={template.id}>
           {renaming === template.id
             ? <input className="template-rename" aria-label={`New name for ${template.name}`} autoFocus maxLength={MAX_NAME} value={draft} disabled={busy} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitRename(template); } if (e.key === 'Escape') { e.stopPropagation(); if (!busy) setRenaming(null); } }}/>
-            : <div><strong>{template.name}</strong></div>}
+            : <div className="template-title"><strong>{template.name}</strong></div>}
           <div className="account-actions">
             {renaming === template.id ? <>
               <button disabled={busy || !draft.trim()} onClick={() => commitRename(template)}>Save name</button>
               <button disabled={busy} onClick={() => setRenaming(null)}>Cancel</button>
             </> : removing === template.id ? <>
               <button className="danger" disabled={busy} onClick={() => remove(template)} aria-label={`Confirm remove ${template.name}`}>Confirm remove</button>
-              <button disabled={busy} onClick={() => setRemoving(null)}>Keep</button>
+               <button ref={keepButton} disabled={busy} onClick={cancelRemoval}>Keep</button>
             </> : <>
               <button className="template-use" disabled={busy} onClick={() => use(template)} aria-label={`Use ${template.name}`}>Use</button>
               <button disabled={busy} onClick={() => { setRemoving(null); setDraft(template.name); setRenaming(template.id); }} aria-label={`Rename ${template.name}`}><Pencil size={12}/></button>
-              <button className="danger" disabled={busy} onClick={() => { setRenaming(null); setRemoving(template.id); }} aria-label={`Remove ${template.name}`}><Trash2 size={12}/></button>
+               <button className="danger" disabled={busy} onClick={() => { setRenaming(null); setRemoving(template.id); }} aria-label={`Remove ${template.name}`} ref={button => {
+                 if (button && returnToRemove.current === template.id) {
+                   returnToRemove.current = null;
+                   button.focus();
+                 }
+               }}><Trash2 size={12}/></button>
             </>}
           </div>
         </div>)}

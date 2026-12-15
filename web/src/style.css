@@ -175,6 +175,12 @@ button:focus-visible,input:focus-visible,[role=button]:focus-visible{outline:2px
 [data-theme="dark"] .save-status .save-status-error{color:#ffada4}
 [data-theme="dark"] .save-status-retry{border-color:#ffada4;color:#ffada4}
 .mobile-save,.more-control{display:none}
+@media(min-width:1051px){
+  .topbar:has(.save-status){height:auto;min-height:83px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:4px 15px;padding-block:8px}
+  .topbar:has(.save-status) .top-actions{grid-column:2;grid-row:1}
+  .save-status{grid-column:1 / -1;grid-row:2;max-width:none;margin-left:0;flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px 12px}
+  .save-status-labels{flex-direction:row;flex-wrap:wrap;gap:2px 12px}
+}
 @media(max-width:1050px){
   .topbar{height:auto;min-height:104px;padding:8px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:4px 8px}
   .topbar-title{display:contents}

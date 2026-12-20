@@ -14,7 +14,6 @@ export class MockCloud {
   puts = 0;
   rejected = 0;
   rejectNextDriveFolderList = false;
-  denyNextDriveListing = false;
   private serial = 0;
 
   changeRemote(path: string, content: string) {
@@ -33,14 +32,42 @@ export class MockCloud {
   async install(context: BrowserContext) {
     await context.addInitScript(() => {
       const w = window as any;
+      class DocsView {
+        parent?: string;
+        sharedDrives = false;
+        foldersSelectable = false;
+        setIncludeFolders() { return this; }
+        setSelectFolderEnabled(enabled: boolean) { this.foldersSelectable = enabled; return this; }
+        setMimeTypes() { return this; }
+        setMode() { return this; }
+        setEnableDrives(enabled: boolean) { this.sharedDrives = enabled; return this; }
+        setParent(parent: string) { this.parent = parent; return this; }
+      }
+      class PickerBuilder {
+        views: DocsView[] = [];
+        callback: (data: unknown) => void = () => {};
+        addView(view: DocsView) { this.views.push(view); return this; }
+        setOAuthToken() { return this; } setDeveloperKey() { return this; } setAppId() { return this; }
+        setCallback(cb: (data: unknown) => void) { this.callback = cb; return this; }
+        build() { return { setVisible: () => {
+          w.pickerViews = this.views;
+          if (w.cancelPicker) {
+            w.cancelPicker = false;
+            this.callback({ action: 'cancel' });
+            return;
+          }
+          this.callback({ action: 'picked', docs: [{ id: 'folder1', name: 'Diagrams' }] });
+        } }; }
+      }
       w.google = { accounts: { oauth2: { initTokenClient: (opts: any) => ({ requestAccessToken: () => {
         if (w.cancelGoogleSignIn) {
           w.cancelGoogleSignIn = false;
           opts.error_callback();
           return;
         }
-        opts.callback({ access_token: 'tok', expires_in: 3600, scope: w.googleScope || 'https://www.googleapis.com/auth/drive' });
-      } }) } } };
+        opts.callback({ access_token: 'tok', expires_in: 3600, scope: w.googleScope || 'https://www.googleapis.com/auth/drive.file' });
+      } }) } }, picker: { DocsView, DocsViewMode: { LIST: 'list' }, PickerBuilder, ViewId: { FOLDERS: 'folders', DOCS: 'docs' }, Action: { PICKED: 'picked', CANCEL: 'cancel' } } };
+      w.gapi = { load: (_: string, opts: any) => opts.callback() };
     });
     await context.route('**/*', async route => {
       const req = route.request(); const url = new URL(req.url()); const method = req.method();
@@ -80,22 +107,11 @@ export class MockCloud {
       } else {
         const p = url.pathname;
         if (p === '/drive/v3/about') return this.reply(route, { user: { emailAddress: 'alice@example.test', displayName: 'Alice' } });
-        if (p === '/drive/v3/drives') return this.reply(route, { drives: [{ id: 'shared1', name: 'Team drive' }] });
         if (p === '/drive/v3/files' && method === 'GET') {
           const q = url.searchParams.get('q') || ''; const name = q.match(/name = '([^']+)'/)?.[1]; const parent = q.match(/'([^']+)' in parents/)?.[1];
-          const exploring = url.searchParams.get('fields')?.includes('mimeType');
-          if (exploring && this.denyNextDriveListing) {
-            this.denyNextDriveListing = false;
-            return this.reply(route, { error: { message: 'Permission denied' } }, 403);
-          }
-          if (exploring && this.rejectNextDriveFolderList) {
+          if (q.includes('application/vnd.google-apps.folder') && this.rejectNextDriveFolderList) {
             this.rejectNextDriveFolderList = false;
             return this.reply(route, { error: { message: 'Expired token' } }, 401);
-          }
-          if (exploring && !q.includes('application/vnd.google-apps.folder')) {
-            const folders = this.folders.map(f => ({ ...f, mimeType: 'application/vnd.google-apps.folder' }));
-            const files = [...this.drive.values()].map(f => ({ ...this.meta(f), mimeType: 'application/json' }));
-            return this.reply(route, { files: [...folders, ...files].filter(f => f.parents.includes(parent!)) });
           }
           if (q.includes('application/vnd.google-apps.folder')) return this.reply(route, { files: this.folders.filter(f => !parent || f.parents.includes(parent)).map(f => ({ ...f, capabilities: { canTrash: true, canAddChildren: true } })) });
           return this.reply(route, { files: [...this.drive.values()].filter(f => (!name || f.name === name) && (!parent || f.parents.includes(parent)) && (!q.includes("name contains '.excalidraw'") || f.name.includes('.excalidraw'))).map(f => this.meta(f)) });

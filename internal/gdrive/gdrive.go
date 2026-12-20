@@ -20,7 +20,7 @@ import (
 const (
 	defaultAPI    = "https://www.googleapis.com/drive/v3"
 	defaultUpload = "https://www.googleapis.com/upload/drive/v3"
-	fileFields    = "id,name,version,modifiedTime,webViewLink,parents"
+	fileFields    = "id,name,version,headRevisionId,modifiedTime,webViewLink,parents"
 	mimeType      = "application/vnd.excalidraw+json"
 )
 
@@ -55,14 +55,15 @@ func New(apiBase, uploadBase string, hc httpclient.Client) *Client {
 func (*Client) Kind() string { return "gdrive" }
 
 type driveFile struct {
-	ID           string      `json:"id"`
-	Name         string      `json:"name"`
-	Version      string      `json:"version"`
-	Size         json.Number `json:"size"`
-	ModifiedTime string      `json:"modifiedTime"`
-	WebViewLink  string      `json:"webViewLink"`
-	Parents      []string    `json:"parents"`
-	Trashed      bool        `json:"trashed"`
+	ID             string      `json:"id"`
+	Name           string      `json:"name"`
+	HeadRevisionID string      `json:"headRevisionId"`
+	Version        string      `json:"version"`
+	Size           json.Number `json:"size"`
+	ModifiedTime   string      `json:"modifiedTime"`
+	WebViewLink    string      `json:"webViewLink"`
+	Parents        []string    `json:"parents"`
+	Trashed        bool        `json:"trashed"`
 }
 
 type fileList struct {
@@ -104,7 +105,7 @@ func (c *Client) Read(ctx context.Context, cred provider.Credentials, loc provid
 		if err != nil {
 			return provider.File{}, err
 		}
-		if after.Version == f.Version || attempt == 2 {
+		if after.revision() == f.revision() || attempt == 2 {
 			return provider.File{Data: data, Location: resolveLocation(loc, after), ModifiedAt: after.ModifiedTime}, nil
 		}
 	}
@@ -137,7 +138,7 @@ func (c *Client) Write(ctx context.Context, cred provider.Credentials, loc provi
 		loc.FolderID = folder
 		q := "name = '" + escapeQuery(loc.Name) + "' and '" + escapeQuery(folder) + "' in parents and trashed = false"
 		var found fileList
-		err := c.jsonRequest(ctx, cred.Token, httpclient.MethodGet, c.apiBase+"/files", url.Values{"q": {q}, "fields": {"files(id,version,modifiedTime,webViewLink)"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"}}, "", nil, &found)
+		err := c.jsonRequest(ctx, cred.Token, httpclient.MethodGet, c.apiBase+"/files", url.Values{"q": {q}, "fields": {"files(id,version,headRevisionId,modifiedTime,webViewLink)"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"}}, "", nil, &found)
 		if err != nil {
 			return provider.WriteResult{}, err
 		}
@@ -156,14 +157,23 @@ func (c *Client) Write(ctx context.Context, cred provider.Credentials, loc provi
 	if err != nil {
 		return provider.WriteResult{}, err
 	}
-	if !force && f.Version != baseRev {
+	// Drive can advance version for server-side metadata changes. Older
+	// clients stored a numeric version, so require an exact match for those.
+	if !force && (baseRev == "" || (baseRev != f.revision() && baseRev != f.Version)) {
 		return provider.WriteResult{}, conflict(f)
 	}
 	return c.uploadMedia(ctx, cred.Token, loc, f, data)
 }
 
+func (f driveFile) revision() string {
+	if f.HeadRevisionID != "" {
+		return "head:" + f.HeadRevisionID
+	}
+	return f.Version
+}
+
 func conflict(f driveFile) *provider.ConflictError {
-	return &provider.ConflictError{RemoteRev: f.Version, RemoteModifiedAt: f.ModifiedTime, RemoteWebURL: f.WebViewLink}
+	return &provider.ConflictError{RemoteRev: f.revision(), RemoteModifiedAt: f.ModifiedTime, RemoteWebURL: f.WebViewLink}
 }
 
 func (c *Client) create(ctx context.Context, token string, loc provider.Location, data []byte) (provider.WriteResult, error) {
@@ -226,7 +236,7 @@ func (c *Client) List(ctx context.Context, cred provider.Credentials, folder pro
 	if folder.FolderID != "" {
 		q += " and '" + escapeQuery(folder.FolderID) + "' in parents"
 	}
-	params := url.Values{"q": {q}, "fields": {"nextPageToken,files(id,name,version,size,modifiedTime,webViewLink,parents)"}, "pageSize": {"100"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"}}
+	params := url.Values{"q": {q}, "fields": {"nextPageToken,files(id,name,version,headRevisionId,size,modifiedTime,webViewLink,parents)"}, "pageSize": {"100"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"}}
 	entries := make([]provider.Entry, 0)
 	for page := 0; page < maxListPages; page++ {
 		var result fileList
@@ -267,7 +277,7 @@ func resolveLocation(loc provider.Location, f driveFile) provider.Location {
 	if f.Name != "" {
 		loc.Name = f.Name
 	}
-	loc.Rev = f.Version
+	loc.Rev = f.revision()
 	loc.WebURL = f.WebViewLink
 	if len(f.Parents) > 0 {
 		loc.FolderID = f.Parents[0]

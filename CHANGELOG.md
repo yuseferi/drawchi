@@ -14,6 +14,8 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Fixed
 
+- **Drive import.** Show My Drive as well as shared drives in Google Picker when importing drawings.
+
 - **Backup restore.** Validate backups and review additions, replacements, skips, and deletions before restoring.
 
 - **Save to.** Keep the original drawing as the save target and cancel if it is deleted in another tab.

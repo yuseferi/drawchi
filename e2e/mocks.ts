@@ -56,7 +56,8 @@ export class MockCloud {
             this.callback({ action: 'cancel' });
             return;
           }
-          this.callback({ action: 'picked', docs: [{ id: 'folder1', name: 'Diagrams' }] });
+          const choice = w.pickerChoice; w.pickerChoice = null;
+          this.callback({ action: 'picked', docs: [choice || { id: 'folder1', name: 'Diagrams' }] });
         } }; }
       }
       w.google = { accounts: { oauth2: { initTokenClient: (opts: any) => ({ requestAccessToken: () => {

@@ -9,7 +9,7 @@ type GoogleWindow = Window & { google: any; gapi: any }; // eslint-disable-line 
 let loading: Promise<void> | undefined;
 let loaded = false;
 const tokens = new Map<string, { value: string; expiresAt: number }>();
-const driveScope = 'https://www.googleapis.com/auth/drive';
+const driveScope = 'https://www.googleapis.com/auth/drive.file';
 // One promise per script URL: a retry after a partial failure must not append a
 // second copy of a script that already loaded.
 const scripts = new Map<string, Promise<void>>();

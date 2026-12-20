@@ -20,7 +20,7 @@ import (
 const (
 	defaultAPI    = "https://www.googleapis.com/drive/v3"
 	defaultUpload = "https://www.googleapis.com/upload/drive/v3"
-	fileFields    = "id,name,version,modifiedTime,webViewLink,parents"
+	fileFields    = "id,name,version,headRevisionId,modifiedTime,webViewLink,parents"
 	mimeType      = "application/vnd.excalidraw+json"
 )
 
@@ -55,14 +55,15 @@ func New(apiBase, uploadBase string, hc httpclient.Client) *Client {
 func (*Client) Kind() string { return "gdrive" }
 
 type driveFile struct {
-	ID           string      `json:"id"`
-	Name         string      `json:"name"`
-	Version      string      `json:"version"`
-	Size         json.Number `json:"size"`
-	ModifiedTime string      `json:"modifiedTime"`
-	WebViewLink  string      `json:"webViewLink"`
-	Parents      []string    `json:"parents"`
-	Trashed      bool        `json:"trashed"`
+	ID             string      `json:"id"`
+	Name           string      `json:"name"`
+	HeadRevisionID string      `json:"headRevisionId"`
+	Version        string      `json:"version"`
+	Size           json.Number `json:"size"`
+	ModifiedTime   string      `json:"modifiedTime"`
+	WebViewLink    string      `json:"webViewLink"`
+	Parents        []string    `json:"parents"`
+	Trashed        bool        `json:"trashed"`
 }
 
 type fileList struct {
@@ -156,14 +157,23 @@ func (c *Client) Write(ctx context.Context, cred provider.Credentials, loc provi
 	if err != nil {
 		return provider.WriteResult{}, err
 	}
-	if !force && f.Version != baseRev {
+	// Drive can advance version for server-side metadata changes. Older
+	// clients stored a numeric version, so require an exact match for those.
+	if !force && (baseRev == "" || (baseRev != f.revision() && baseRev != f.Version)) {
 		return provider.WriteResult{}, conflict(f)
 	}
 	return c.uploadMedia(ctx, cred.Token, loc, f, data)
 }
 
+func (f driveFile) revision() string {
+	if f.HeadRevisionID != "" {
+		return "head:" + f.HeadRevisionID
+	}
+	return f.Version
+}
+
 func conflict(f driveFile) *provider.ConflictError {
-	return &provider.ConflictError{RemoteRev: f.Version, RemoteModifiedAt: f.ModifiedTime, RemoteWebURL: f.WebViewLink}
+	return &provider.ConflictError{RemoteRev: f.revision(), RemoteModifiedAt: f.ModifiedTime, RemoteWebURL: f.WebViewLink}
 }
 
 func (c *Client) create(ctx context.Context, token string, loc provider.Location, data []byte) (provider.WriteResult, error) {
@@ -267,7 +277,7 @@ func resolveLocation(loc provider.Location, f driveFile) provider.Location {
 	if f.Name != "" {
 		loc.Name = f.Name
 	}
-	loc.Rev = f.Version
+	loc.Rev = f.revision()
 	loc.WebURL = f.WebViewLink
 	if len(f.Parents) > 0 {
 		loc.FolderID = f.Parents[0]

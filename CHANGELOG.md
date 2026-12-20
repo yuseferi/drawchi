@@ -10,6 +10,8 @@ Conventional Commit messages. Each release's notes are on the
 
 ### Fixed
 
+- **Google Drive sync.** Avoid repeated conflicts when only Drive metadata changes and the drawing revision stays the same.
+
 - **Backup restore.** Validate backups and review additions, replacements, skips, and deletions before restoring.
 
 - **Save to.** Keep the original drawing as the save target and cancel if it is deleted in another tab.

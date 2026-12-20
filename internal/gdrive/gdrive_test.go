@@ -364,3 +364,34 @@ func TestSharedDriveSupport(t *testing.T) {
 		t.Fatalf("list=%v read=%v media=%v", listChecked, readChecked, mediaChecked)
 	}
 }
+
+func TestSyncAcrossDriveMetadataChanges(t *testing.T) {
+	patches := 0
+	head := 1
+	client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.URL.Query().Get("fields"), "headRevisionId") {
+			t.Error("missing headRevisionId")
+		}
+		version := 2 * head
+		if r.Method == "PATCH" {
+			patches++
+			head++
+			version++
+		}
+		respond(t, w, map[string]string{"id": "id", "version": fmt.Sprint(version), "headRevisionId": fmt.Sprint(head)})
+	})
+	loc := provider.Location{FileID: "id", Rev: "2"} // saved by an older client
+	for range 3 {
+		result, err := client.Write(ctx, cred, loc, []byte("drawing"), loc.Rev, false, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		loc = result.Location
+	}
+	head++ // external upload
+	_, err := client.Write(ctx, cred, loc, []byte("drawing"), loc.Rev, false, "")
+	var collision *provider.ConflictError
+	if !errors.As(err, &collision) || patches != 3 {
+		t.Fatalf("patches=%d err=%v", patches, err)
+	}
+}

@@ -8,6 +8,10 @@ Conventional Commit messages. Each release's notes are on the
 
 ## Unreleased
 
+### Changed
+
+- **Google Drive access.** Request only `drive.file` (drawings and folders drawchi creates or you pick) instead of full Drive access, and choose any folder with Google Picker. This removes the unverified-app warning once the OAuth consent screen is published; existing connections must be re-approved.
+
 ### Fixed
 
 - **Backup restore.** Validate backups and review additions, replacements, skips, and deletions before restoring.

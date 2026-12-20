@@ -1,7 +1,7 @@
 # Demo GIF / video
 
 Show how to connect two shapes with Excalidraw's arrow tool, then sync the drawing
-to GitHub. Re-record the archived quick-connect demo before publishing it again.
+to GitHub. Re-record after workspace UI changes so the header and sidebar stay current.
 
 Record at **1280×800**. Keep the GIF under 2.5 MB, and export an MP4 for X/LinkedIn.
 

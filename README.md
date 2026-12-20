@@ -35,10 +35,29 @@ the team's Drive folder. Quick ideas can stay right in your browser.
 
 ![The drawchi workspace: sessions with tags in the sidebar, the Excalidraw canvas, and sync status in the header](docs/assets/screenshot-workspace.png)
 
+### Recent updates
+
+- **Clearer save status.** The header now shows **Saved on this device** separately from
+  **Saved to GitHub/Google Drive**, with **Retry save** and **Retry sync** when something
+  fails.
+- **Pinned drawings.** Pin frequently used drawings from their Actions menu to keep them at
+  the top of the sidebar and command palette.
+- **Compare before restoring.** Version history can show the live drawing beside a saved
+  GitHub or Drive revision. On narrow screens, switch between labelled panes.
+- **Reusable templates.** Save the current drawing and embedded images as a browser-local
+  template from **Drawing templates**, then start independent copies from it.
+- **Safer Google Drive access.** drawchi requests only the `drive.file` scope and uses Google
+  Picker to choose folders. Import shows both My Drive and shared drives, and Drive sync
+  ignores metadata-only version changes.
+
 ### Keep every drawing
 
 - **Unlimited drawings.** Switch between them instantly; every stroke autosaves. Thumbnails
   in the sidebar show you each drawing at a glance.
+- **Pin favorites.** Pin drawings from the Actions menu so they stay at the top of the
+  sidebar and command palette while you work.
+- **Start from templates.** Open **Drawing templates** to save a reusable drawing on this
+  device and start fresh browser-local copies from it.
 - **Find anything.** Press **⌘K / Ctrl+K** to jump to a drawing or a command. Search matches
   titles, tags, and the text inside your drawings.
 - **The full Excalidraw editor**: shapes, arrows, text, images, light and dark themes, and
@@ -67,8 +86,11 @@ and folder from lists.
 
 - **Conflict-safe sync.** drawchi never overwrites a newer version from a teammate or
   another device. You choose **Keep mine**, **Use theirs**, or **Keep both**.
+- **Clear save status.** See whether edits are saved on this device and whether they have
+  reached GitHub or Drive, and retry a failed save or sync from the header.
 - **Version history.** Browse every saved version, from GitHub commits or Drive revisions,
-  and restore any one.
+  compare any revision with the current drawing before restoring, and restore the one you
+  need.
 - **Auto-sync**, if you want it: saves happen on their own a few seconds after you stop
   drawing.
 - **Preview images.** drawchi can save an `.svg` or `.png` next to each drawing, so diagrams
@@ -109,14 +131,13 @@ and folder from lists.
 
 ## Roadmap
 
-We're keeping the Excalidraw canvas familiar and improving how you save, find, and
-review drawings.
+Our first roadmap pass is complete:
 
-- [ ] [Show local save and cloud sync status separately](https://github.com/yuseferi/drawchi/issues/24).
-- [ ] [Make GitHub Pages deployments safe to retry](https://github.com/yuseferi/drawchi/issues/25).
-- [ ] [Pin frequently used drawings](https://github.com/yuseferi/drawchi/issues/26).
-- [ ] [Compare the current drawing with a saved revision](https://github.com/yuseferi/drawchi/issues/27) before restoring.
-- [ ] [Create new drawings from reusable templates](https://github.com/yuseferi/drawchi/issues/28).
+- [x] [Show local save and cloud sync status separately](https://github.com/yuseferi/drawchi/issues/24).
+- [x] [Make GitHub Pages deployments safe to retry](https://github.com/yuseferi/drawchi/issues/25).
+- [x] [Pin frequently used drawings](https://github.com/yuseferi/drawchi/issues/26).
+- [x] [Compare the current drawing with a saved revision](https://github.com/yuseferi/drawchi/issues/27) before restoring.
+- [x] [Create new drawings from reusable templates](https://github.com/yuseferi/drawchi/issues/28).
 
 Follow the [roadmap tracking issue](https://github.com/yuseferi/drawchi/issues/29)
 for progress and discussion about priorities.
@@ -130,6 +151,8 @@ for progress and discussion about priorities.
 | Save to your own GitHub repo | — | ✅ |
 | Save to your own Google Drive | — | ✅ |
 | Version history and restore | — | ✅ |
+| Compare revisions before restoring | — | ✅ |
+| Reusable drawing templates | — | ✅ (device-local) |
 | Works offline, installable | ✅ | ✅ |
 | End-to-end encrypted storage | — | ✅ (optional) |
 | Command-line sync | — | ✅ |

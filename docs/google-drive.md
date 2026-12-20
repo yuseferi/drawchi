@@ -18,8 +18,10 @@ be asked to **Keep mine**, **Use theirs**, or **Keep both**.
 
 ## Open existing drawings
 
-In the sidebar's **Library → Google Drive**, click **Import from Drive…**, pick a
-`.excalidraw` file, and it opens as a session linked to that file.
+In the sidebar's **Library → Google Drive**, click **Import from Drive…**, browse
+**My Drive** or **Shared drives**, and open a folder or select a drawing. Both
+`.excalidraw` and `.excalidraw.enc` open as sessions linked to their files.
+Cancel or press Escape to leave the current drawing unchanged.
 
 The app requests full Drive access for folder navigation and management. Google Drive permissions still determine which folders can be changed.
 
@@ -42,29 +44,27 @@ The app requests full Drive access for folder navigation and management. Google 
   get it back from **History**. GitHub doesn't have this gap: it rejects the save itself.
 
 - Shared drives are supported. Pick a folder or file from a shared drive in the Drive
-  picker; sync, history, previews, and folder creation work there too.
+  explorer. Sync, history, previews, and folder creation work there too.
 - A library listing shows at most 500 files (five pages of 100). If a folder holds more,
   only the first 500 are listed.
-- Google loads its sign-in and picker scripts (`accounts.google.com`, `apis.google.com`)
+- The app loads the Google sign-in script (`accounts.google.com`)
   only when you choose Google Drive.
 
 ## For maintainers and forks
 
-The build needs three public values, which are inlined at build time:
+The build inlines one public value.
 
 | Variable | Where it comes from |
 |---|---|
 | `VITE_GOOGLE_CLIENT_ID` | Google Cloud → Credentials → OAuth client ID (type *Web application*). Authorized JavaScript origins: your Pages origin and `http://localhost:5173` |
-| `VITE_GOOGLE_API_KEY` | Credentials → API key, restricted to the **Google Picker API** and your HTTP referrers |
-| `VITE_GOOGLE_APP_ID` | The project **number** shown on the Cloud console dashboard |
 
-Enable the **Google Drive API** and **Google Picker API**. Configure the OAuth consent
+Enable the **Google Drive API**. Configure the OAuth consent
 screen (External) with the `https://www.googleapis.com/auth/drive` scope. This is a restricted scope and public use may require Google verification. Existing users must reconnect and grant the new permission. While the screen is in *Testing*, only the
 listed test users can connect; publishing it opens Drive to everyone.
 
-Set the values as repository variables (`gh variable set VITE_GOOGLE_CLIENT_ID …`). CI,
-release, and Pages builds pick them up. For local development, put them in
-`web/.env.local`, which git ignores. Without them, the Google Drive option shows as *Not
+Set the client ID as a repository variable (`gh variable set VITE_GOOGLE_CLIENT_ID …`). CI,
+release, and Pages builds pick it up. For local development, put it in
+`web/.env.local`, which git ignores. Without it, the Google Drive option shows as *Not
 configured in this build*.
 
 The OAuth client's **secret is never used**, because the browser flow doesn't need one.

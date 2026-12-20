@@ -754,3 +754,47 @@ test('Drive explorer picks any folder with Google Picker and moves folders to tr
   await dialog.getByRole('button', { name: 'Select folder' }).click();
   await expect(dialog.locator('.folder-preview')).toContainText('My Drive');
 });
+
+async function saveDrawingToDrive(page: Page) {
+  const dialog = await openDriveAccountStep(page);
+  await dialog.getByRole('button', { name: 'Continue with Google' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByLabel('File name').fill('Saved drawing');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('header').getByText('Synced')).toBeVisible();
+}
+
+test('Drive import picker offers My Drive and shared drives and imports a picked file', async ({ page, cloud }) => {
+  await open(page); await create(page); await saveDrawingToDrive(page);
+  cloud.drive.set('existing-drive-file', {
+    id: 'existing-drive-file',
+    name: 'Shared plan.excalidraw',
+    parents: ['folder1'],
+    version: '1',
+    content: JSON.stringify({ type: 'excalidraw', version: 2, source: 'test', elements: [], appState: {}, files: {} }),
+    revisions: [{ id: '1', content: '{}', date: new Date().toISOString() }],
+  });
+  await page.evaluate(() => { (window as any).pickerChoice = { id: 'existing-drive-file', name: 'Shared plan.excalidraw' }; });
+  const importButton = page.getByRole('button', { name: 'Import from Drive…' });
+  await expect(importButton).toBeVisible();
+  await importButton.click();
+  await expect(page.getByRole('button', { name: 'Rename Shared plan' })).toBeVisible();
+  await expect.poll(async () => page.evaluate(async () => (await (window as any).drawchi.listSessions()).data.length)).toBe(2);
+  const views = await page.evaluate(() => (window as any).pickerViews.map((view: any) => ({ parent: view.parent, sharedDrives: view.sharedDrives })));
+  expect(views).toEqual(expect.arrayContaining([expect.objectContaining({ parent: 'root' }), expect.objectContaining({ sharedDrives: true })]));
+});
+
+test('Drive import picker cancels cleanly and rejects unsupported files', async ({ page, cloud }) => {
+  await open(page); await create(page); await saveDrawingToDrive(page);
+  const importButton = page.getByRole('button', { name: 'Import from Drive…' });
+  await expect(importButton).toBeVisible();
+  await page.evaluate(() => { (window as any).cancelPicker = true; });
+  await importButton.click();
+  await expect(page.getByText('Selection cancelled.')).toBeVisible();
+  await expect.poll(async () => page.evaluate(async () => (await (window as any).drawchi.listSessions()).data.length)).toBe(1);
+  await page.evaluate(() => { (window as any).pickerChoice = { id: 'notes', name: 'notes.txt' }; });
+  await importButton.click();
+  await expect(page.getByText('Choose an .excalidraw or .excalidraw.enc file.')).toBeVisible();
+  await expect.poll(async () => page.evaluate(async () => (await (window as any).drawchi.listSessions()).data.length)).toBe(1);
+});

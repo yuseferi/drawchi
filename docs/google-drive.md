@@ -21,8 +21,8 @@ be asked to **Keep mine**, **Use theirs**, or **Keep both**.
 ## Open existing drawings
 
 In the sidebar's **Library → Google Drive**, click **Import from Drive…**, pick a
-`.excalidraw` file, and it opens as a session linked to that file. Picking a file with Google
-Picker grants drawchi access to that file.
+`.excalidraw` file from My Drive or a shared drive in Google Picker, and it opens as a session
+linked to that file. Picking a file with Google Picker grants drawchi access to that file.
 
 drawchi uses the `drive.file` scope, so it can only read and change files and folders it created
 or that you picked. The library listing therefore shows only those drawings, not every

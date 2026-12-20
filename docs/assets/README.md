@@ -14,9 +14,9 @@
 | `architecture.png` | Browser, Go Wasm, storage and GitHub diagram | 1600 × 720 |
 | `screenshot-workspace.png` | Real workspace with sample sessions and a diagram | 2880 × 1800 |
 | `screenshot-wizard.png` | Save to… wizard, GitHub review step | 1440 × 900 |
-| `demo.gif` | Archived recording of the former quick-connect controls | 960 × 600, 6 s |
-| `demo.mp4` | MP4 version of the archived recording | 1280 × 800, H.264 |
-| `demo-poster.png` | First frame of the archived recording | 1280 × 800 |
+| `demo.gif` | Recording of drawing a connection and syncing to GitHub | 960 × 600, ~3 s |
+| `demo.mp4` | MP4 version of the recording | 1280 × 800, H.264 |
+| `demo-poster.png` | First frame of the recording | 1280 × 800 |
 
 ## Regenerate
 

@@ -105,7 +105,7 @@ func (c *Client) Read(ctx context.Context, cred provider.Credentials, loc provid
 		if err != nil {
 			return provider.File{}, err
 		}
-		if after.Version == f.Version || attempt == 2 {
+		if after.revision() == f.revision() || attempt == 2 {
 			return provider.File{Data: data, Location: resolveLocation(loc, after), ModifiedAt: after.ModifiedTime}, nil
 		}
 	}
@@ -138,7 +138,7 @@ func (c *Client) Write(ctx context.Context, cred provider.Credentials, loc provi
 		loc.FolderID = folder
 		q := "name = '" + escapeQuery(loc.Name) + "' and '" + escapeQuery(folder) + "' in parents and trashed = false"
 		var found fileList
-		err := c.jsonRequest(ctx, cred.Token, httpclient.MethodGet, c.apiBase+"/files", url.Values{"q": {q}, "fields": {"files(id,version,modifiedTime,webViewLink)"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"}}, "", nil, &found)
+		err := c.jsonRequest(ctx, cred.Token, httpclient.MethodGet, c.apiBase+"/files", url.Values{"q": {q}, "fields": {"files(id,version,headRevisionId,modifiedTime,webViewLink)"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"}}, "", nil, &found)
 		if err != nil {
 			return provider.WriteResult{}, err
 		}
@@ -236,7 +236,7 @@ func (c *Client) List(ctx context.Context, cred provider.Credentials, folder pro
 	if folder.FolderID != "" {
 		q += " and '" + escapeQuery(folder.FolderID) + "' in parents"
 	}
-	params := url.Values{"q": {q}, "fields": {"nextPageToken,files(id,name,version,size,modifiedTime,webViewLink,parents)"}, "pageSize": {"100"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"}}
+	params := url.Values{"q": {q}, "fields": {"nextPageToken,files(id,name,version,headRevisionId,size,modifiedTime,webViewLink,parents)"}, "pageSize": {"100"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"}}
 	entries := make([]provider.Entry, 0)
 	for page := 0; page < maxListPages; page++ {
 		var result fileList

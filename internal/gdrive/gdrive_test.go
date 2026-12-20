@@ -73,7 +73,7 @@ func TestRead(t *testing.T) {
 				if r.URL.Query().Get("fields") != fileFields+",trashed" {
 					t.Errorf("metadata fields = %s", r.URL.RawQuery)
 				}
-				respond(t, w, map[string]any{"id": "file-id", "name": "drawing.excalidraw", "version": "22", "modifiedTime": "2026-01-02T03:04:05Z", "webViewLink": "https://drive/file", "parents": []string{"folder"}, "trashed": trashed})
+				respond(t, w, map[string]any{"id": "file-id", "name": "drawing.excalidraw", "version": "22", "headRevisionId": "rev-22", "modifiedTime": "2026-01-02T03:04:05Z", "webViewLink": "https://drive/file", "parents": []string{"folder"}, "trashed": trashed})
 			})
 			f, err := c.Read(ctx, cred, provider.Location{AccountID: "account", FileID: "file-id"})
 			if trashed {
@@ -82,7 +82,7 @@ func TestRead(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || calls != 3 || string(f.Data) != "drawing data" || f.ModifiedAt != "2026-01-02T03:04:05Z" || f.Location != (provider.Location{Provider: "gdrive", AccountID: "account", FileID: "file-id", FolderID: "folder", Name: "drawing.excalidraw", Rev: "22", WebURL: "https://drive/file"}) {
+			if err != nil || calls != 3 || string(f.Data) != "drawing data" || f.ModifiedAt != "2026-01-02T03:04:05Z" || f.Location != (provider.Location{Provider: "gdrive", AccountID: "account", FileID: "file-id", FolderID: "folder", Name: "drawing.excalidraw", Rev: "head:rev-22", WebURL: "https://drive/file"}) {
 				t.Fatalf("Read = %+v, %v; calls=%d", f, err, calls)
 			}
 		})
@@ -105,7 +105,7 @@ func TestCreateMultipart(t *testing.T) {
 				calls++
 				switch r.Method {
 				case "GET":
-					if r.URL.Path != "/drive/v3/files" || r.URL.Query().Get("q") != "name = 'test.excalidraw' and '"+wantFolder+"' in parents and trashed = false" || r.URL.Query().Get("fields") != "files(id,version,modifiedTime,webViewLink)" {
+					if r.URL.Path != "/drive/v3/files" || r.URL.Query().Get("q") != "name = 'test.excalidraw' and '"+wantFolder+"' in parents and trashed = false" || r.URL.Query().Get("fields") != "files(id,version,headRevisionId,modifiedTime,webViewLink)" {
 						t.Errorf("bad search %s", r.URL)
 					}
 					io.WriteString(w, `{"files":[]}`)
@@ -224,23 +224,23 @@ func TestListPaginationAndFiltering(t *testing.T) {
 					wantQ += " and 'folder' in parents"
 				}
 				q := r.URL.Query()
-				if r.Method != "GET" || r.URL.Path != "/drive/v3/files" || q.Get("q") != wantQ || q.Get("pageSize") != "100" || q.Get("fields") != "nextPageToken,files(id,name,version,size,modifiedTime,webViewLink,parents)" {
+				if r.Method != "GET" || r.URL.Path != "/drive/v3/files" || q.Get("q") != wantQ || q.Get("pageSize") != "100" || q.Get("fields") != "nextPageToken,files(id,name,version,headRevisionId,size,modifiedTime,webViewLink,parents)" {
 					t.Errorf("bad list request %s", r.URL)
 				}
 				if calls == 1 && q.Get("pageToken") != "" || calls == 2 && q.Get("pageToken") != "next" {
 					t.Errorf("bad pageToken %q", q.Get("pageToken"))
 				}
 				if calls == 1 {
-					io.WriteString(w, `{"nextPageToken":"next","files":[{"id":"1","name":"one.excalidraw","version":"2","size":"123","modifiedTime":"when","webViewLink":"https://one","parents":["folder"]},{"id":"no","name":"bad.excalidraw.bak"}]}`)
+					io.WriteString(w, `{"nextPageToken":"next","files":[{"id":"1","name":"one.excalidraw","version":"2","headRevisionId":"rev-one","size":"123","modifiedTime":"when","webViewLink":"https://one","parents":["folder"]},{"id":"no","name":"bad.excalidraw.bak"}]}`)
 				} else {
-					io.WriteString(w, `{"files":[{"id":"2","name":"two.excalidraw","version":"3","size":"4","parents":["other"]},{"id":"3","name":"secret.excalidraw.enc","version":"4"}]}`)
+					io.WriteString(w, `{"files":[{"id":"2","name":"two.excalidraw","version":"3","size":"4","parents":["other"]},{"id":"3","name":"secret.excalidraw.enc","version":"4","headRevisionId":"rev-secret"}]}`)
 				}
 			})
 			got, err := c.List(ctx, cred, provider.Location{AccountID: "account", FolderID: folder})
 			want := []provider.Entry{
-				{Name: "one.excalidraw", Size: 123, ModifiedAt: "when", Location: provider.Location{Provider: "gdrive", AccountID: "account", FileID: "1", FolderID: "folder", Name: "one.excalidraw", Rev: "2", WebURL: "https://one"}},
+				{Name: "one.excalidraw", Size: 123, ModifiedAt: "when", Location: provider.Location{Provider: "gdrive", AccountID: "account", FileID: "1", FolderID: "folder", Name: "one.excalidraw", Rev: "head:rev-one", WebURL: "https://one"}},
 				{Name: "two.excalidraw", Size: 4, Location: provider.Location{Provider: "gdrive", AccountID: "account", FileID: "2", FolderID: "other", Name: "two.excalidraw", Rev: "3"}},
-				{Name: "secret.excalidraw.enc", Location: provider.Location{Provider: "gdrive", AccountID: "account", FileID: "3", Name: "secret.excalidraw.enc", Rev: "4", Encrypted: true}},
+				{Name: "secret.excalidraw.enc", Location: provider.Location{Provider: "gdrive", AccountID: "account", FileID: "3", Name: "secret.excalidraw.enc", Rev: "head:rev-secret", Encrypted: true}},
 			}
 			if err != nil || calls != 2 || !reflect.DeepEqual(got, want) {
 				t.Fatalf("List = %+v, %v, calls=%d", got, err, calls)

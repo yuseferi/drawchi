@@ -167,7 +167,20 @@ button:focus-visible,input:focus-visible,[role=button]:focus-visible{outline:2px
 /* The compact editor keeps the primary save action beside the title and
    groups less frequent actions in a labelled menu instead of squeezing them. */
 .title-head,.topbar-meta{display:flex;align-items:center;min-width:0;gap:13px}
+.save-status{display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;max-width:210px;flex:0 1 auto;margin-left:auto;font-size:11px;line-height:1.3;font-weight:600;color:var(--text-muted)}
+.save-status-labels{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+.save-status .save-status-error{color:#a13e35}
+.save-status-retry{align-self:flex-start;min-height:24px;padding:2px 9px;border:1px solid #a13e35;border-radius:6px;background:transparent;color:#a13e35;font-size:11px;font-weight:700}
+.save-status-retry:disabled{opacity:.5;cursor:not-allowed}
+[data-theme="dark"] .save-status .save-status-error{color:#ffada4}
+[data-theme="dark"] .save-status-retry{border-color:#ffada4;color:#ffada4}
 .mobile-save,.more-control{display:none}
+@media(min-width:1051px){
+  .topbar:has(.save-status){height:auto;min-height:83px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:4px 15px;padding-block:8px}
+  .topbar:has(.save-status) .top-actions{grid-column:2;grid-row:1}
+  .save-status{grid-column:1 / -1;grid-row:2;max-width:none;margin-left:0;flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px 12px}
+  .save-status-labels{flex-direction:row;flex-wrap:wrap;gap:2px 12px}
+}
 @media(max-width:1050px){
   .topbar{height:auto;min-height:104px;padding:8px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:4px 8px}
   .topbar-title{display:contents}
@@ -186,7 +199,10 @@ button:focus-visible,input:focus-visible,[role=button]:focus-visible{outline:2px
   .tag-trigger{min-height:38px;max-width:120px;width:100%;min-width:0}
   .tag-trigger-label{max-width:none}
   .top-actions{gap:2px}
-  .sync-indicator{display:none}
+  .save-status{grid-column:1 / -1;grid-row:3;max-width:none;flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px 12px;padding:0 4px}
+  .save-status-labels{flex-direction:row;flex-wrap:wrap;gap:2px 12px}
+  .topbar-meta{grid-column:1;grid-row:2}
+  .top-actions{grid-column:2;grid-row:2}
   .top-actions .top-action{width:40px;height:40px;padding:0;display:grid;place-items:center}
   .top-actions .top-action span{display:none}
   .top-actions .desktop-secondary,.top-actions .vault-header,.top-actions .action-divider,.top-actions .settings-button,.top-actions>.button-dark{display:none}
@@ -200,6 +216,7 @@ button:focus-visible,input:focus-visible,[role=button]:focus-visible{outline:2px
 }
 @media(max-width:600px){
   .topbar{min-height:104px}
+  .save-status{font-size:10px}
   .topbar-meta .location-chip{max-width:110px}
   .topbar-meta .tag-trigger{max-width:85px}
 }

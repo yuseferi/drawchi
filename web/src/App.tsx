@@ -44,6 +44,10 @@ function dataOrThrow<T>(result: Result<T>): T | null {
 }
 function message(error: unknown) { return error instanceof Error ? error.message : String(error); }
 
+function syncDestination(location: Location) {
+  return JSON.stringify([location.provider, location.accountId, location.owner, location.repo, location.branch, location.path, location.fileId, location.folderId, location.name, location.encrypted]);
+}
+
 export default function App() {
   const wasm = useGoWasm();
   const { api, error: wasmError } = wasm;
@@ -92,7 +96,8 @@ export default function App() {
   const [exportDark, setExportDark] = useState(false);
   const [update, setUpdate] = useState<(() => void) | null>(null);
   const [installAvailable, setInstallAvailable] = useState(() => canInstall() && !isStandalone());
-  const [syncing, setSyncing] = useState(false);
+  const [syncing, setSyncing] = useState<{ id: string; mode: 'push' | 'pull' } | null>(null);
+  const [failedSyncs, setFailedSyncs] = useState<Record<string, string>>({});
   const [editSerial, setEditSerial] = useState(0);
   const editGeneration = useRef(0);
   const lastEditAt = useRef(Date.now());
@@ -195,6 +200,7 @@ export default function App() {
   const pending = useRef<Snapshot | null>(null);
   const latestGeneration = useRef(new Map<string, number>());
   const savedGeneration = useRef(new Map<string, number>());
+  const [failedSaveGeneration, setFailedSaveGeneration] = useState<number | null>(null);
   const saveInFlight = useRef(0);
   const [unsaved, setUnsaved] = useState(false);
   const beforeUnloadInstalled = useRef(false);
@@ -317,14 +323,20 @@ export default function App() {
       const previous = saveChain.current;
       const next = previous.catch(() => {}).then(async () => {
         const meta = dataOrThrow(await api.saveSession(item.id, item.json));
+        if (!meta) throw new Error('Could not confirm that this drawing was saved.');
         savedGeneration.current.set(item.id, Math.max(savedGeneration.current.get(item.id) || 0, item.generation));
-        if (meta) {
-          setSessions((list) => list.map((s) => s.id === meta.id ? meta : s));
-          setActive((current) => current?.id === meta.id ? { ...current, ...meta, ...(latestGeneration.current.get(item.id) === item.generation ? { sceneJSON: item.json } : {}) } : current);
-          setBackgroundError(current => current.startsWith("Couldn't save changes") ? '' : current);
-          retryAttempt.current = 0; if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
+        setFailedSaveGeneration(current => current === item.generation ? null : current);
+        setSessions((list) => list.map((s) => s.id === meta.id ? meta : s));
+        setActive((current) => current?.id === meta.id ? { ...current, ...meta, ...(latestGeneration.current.get(item.id) === item.generation ? { sceneJSON: item.json } : {}) } : current);
+        setBackgroundError(current => current.startsWith("Couldn't save changes") ? '' : current);
+        retryAttempt.current = 0; if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
+      }).catch(error => {
+        if (latestGeneration.current.get(item.id) === item.generation && (savedGeneration.current.get(item.id) || 0) < item.generation && !pending.current) {
+          pending.current = item;
+          setFailedSaveGeneration(item.generation);
         }
-      }).catch(error => { if (latestGeneration.current.get(item.id) === item.generation && (savedGeneration.current.get(item.id) || 0) < item.generation && !pending.current) pending.current = item; throw error; }).finally(() => { saveInFlight.current--; updateUnloadGuard(); });
+        throw error;
+      }).finally(() => { saveInFlight.current--; updateUnloadGuard(); });
       saveChain.current = next;
     }
     const saving = saveChain.current;
@@ -441,7 +453,10 @@ export default function App() {
     const svg = await exportToSvg(options); return new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
   };
   const sync = async (id: string, accountId: string, mode: 'push' | 'pull', quiet = false, onSuccess?: () => void, background = false) => {
-    setSyncing(true);
+    const operation = { id, mode };
+    setSyncing(operation);
+    let destination: string | undefined;
+    const markFailed = (key: string) => setFailedSyncs(previous => ({ ...previous, [id]: key }));
     try {
       if (!navigator.onLine) throw new Error('Connect to the internet to sync this drawing.');
       const current = dataOrThrow(await api!.loadSession(id));
@@ -451,12 +466,21 @@ export default function App() {
       const vaultStatus = dataOrThrow(await api!.getVaultStatus());
       if (state === 'locked' || (current.location.encrypted && vaultStatus?.enabled && !vaultStatus.unlocked)) { setAccounts(freshAccounts); if (vaultStatus) setVault(vaultStatus); if (!background) throw Object.assign(new Error('Unlock drawchi.'), { code: 'locked' }); return; }
       if (state !== 'ok') { setAccounts(freshAccounts); return; }
+      const syncKey = syncDestination(current.location);
+      if (mode === 'push') destination = syncKey;
       let previewScene: Session | null = null;
       if (mode === 'push' && settings.previewFormat !== 'none') previewScene = current;
       const syncResult = await api!.syncSession(id, mode);
       if (!syncResult.ok && syncResult.code === 'locked' && background) { const status = dataOrThrow(await api!.getVaultStatus()); if (status) setVault(status); await refreshAccounts(); return; }
-      if (!syncResult.ok && syncResult.code === 'auth_required') { try { await refreshAccounts(); } catch { /* Keep the existing storage state if accounts cannot be refreshed. */ } return; }
+      if (!syncResult.ok && syncResult.code === 'auth_required') { if (destination) markFailed(destination); try { await refreshAccounts(); } catch { /* Keep the existing storage state if accounts cannot be refreshed. */ } return; }
       const result = remoteResult(syncResult, accountId);
+      if (result) setFailedSyncs(previous => {
+        if (previous[id] !== syncKey) return previous;
+        const next = { ...previous };
+        delete next[id];
+        return next;
+      });
+      destination = undefined;
       if (result?.conflict) { if (!conflictShown.current.has(id)) { const info = result.conflict; setConflict(previous => { if (previous) return previous; conflictShown.current.add(id); return { id, info, title: current.title, accountId: current.location.accountId, provider: current.location.provider }; }); } await refreshSessions(); return; }
       conflictShown.current.delete(id);
       if (result) onSuccess?.();
@@ -471,7 +495,10 @@ export default function App() {
           dataOrThrow(await api!.writePreview(id, settings.previewFormat, btoa(binary)));
         } catch { setBackgroundError('Drawing synced, but the preview image could not be saved.'); }
       }
-    } finally { setSyncing(false); }
+    } catch (error) {
+      if (destination) markFailed(destination);
+      throw error;
+    } finally { setSyncing(current => current === operation ? null : current); }
   };
   const push = () => {
     if (!active) return;
@@ -597,9 +624,48 @@ export default function App() {
   if (!api) return <div className="state-screen"><div className="state-mark"><BrandGlyph size={46}/></div><LoaderCircle className="spin loading-spinner" size={27}/><p>Loading the drawchi engine… {typeof progress === 'number' ? `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%` : ''}</p>{typeof progress === 'number' && <progress className="engine-progress" max={1} value={Math.max(0, Math.min(1, progress))} aria-label="Loading the drawchi engine"/>}</div>;
   let initialData: Parameters<typeof Excalidraw>[0]['initialData'] = undefined;
   if (active) { try { initialData = JSON.parse(active.sceneJSON); } catch { initialData = undefined; } }
+  const activeStorage = active ? storageState(active.location, accounts) : 'browser';
+  const latestEdit = active ? latestGeneration.current.get(active.id) || 0 : 0;
+  const localSavePending = !!active && latestEdit > (savedGeneration.current.get(active.id) || 0);
+  const localSaveFailed = localSavePending && failedSaveGeneration === latestEdit;
+  const localSaveLabel = !active ? '' : localSaveFailed ? 'Could not save on this device' : localSavePending ? 'Saving on this device…' : 'Saved on this device';
+  let remoteSyncLabel = '';
+  let remoteSyncFailed = false;
+  if (active && active.location.provider !== 'browser') {
+    const provider = active.location.provider === 'github' ? 'GitHub' : 'Google Drive';
+    const locked = activeStorage === 'locked' || (active.location.encrypted && vault.enabled && !vault.unlocked);
+    const remotePending = localSavePending || active.syncStatus !== 'synced';
+    const failed = failedSyncs[active.id] === syncDestination(active.location);
+    if (syncing?.id === active.id) remoteSyncLabel = syncing.mode === 'push' ? `Syncing to ${provider}…` : `Pulling from ${provider}…`;
+    else if (active.syncStatus === 'conflict') remoteSyncLabel = `${provider} has a sync conflict`;
+    else if (!online && (remotePending || failed)) remoteSyncLabel = `${provider} sync paused`;
+    else if (!accountsAvailable) remoteSyncLabel = `Checking ${provider} connection…`;
+    else if (locked) remoteSyncLabel = `Unlock to sync to ${provider}`;
+    else if (activeStorage !== 'ok') remoteSyncLabel = `${provider} connection needs attention`;
+    else if (failed) {
+      remoteSyncLabel = `${provider} sync failed`;
+      remoteSyncFailed = true;
+    } else if (remotePending) remoteSyncLabel = `Changes not synced to ${provider}`;
+    else remoteSyncLabel = `Saved to ${provider}`;
+  }
   return <div className="app-shell">
     <div className={`sidebar-layer ${mobileSidebar ? 'mobile-open' : ''}`}><button className="sidebar-backdrop" aria-label="Close sidebar" onClick={() => setMobileSidebar(false)}/><Sidebar api={api} thumbnails={thumbnails} backupReminder={sessions.some(s => s.location.provider === 'browser') && (!localStorage.getItem(LAST_BACKUP) || Date.now() - Date.parse(localStorage.getItem(LAST_BACKUP) || '') > 14 * 86400000)} onBackup={() => { setSettingsAccountId(null); setModal('settings'); }} sessions={sessions} tags={tags} filter={filter} onFilter={changeFilter} onEditTags={editTags} activeId={active?.id} groups={groups} collapsed={sidebarCollapsed && !mobileSidebar} busy={busy} backgroundError={backgroundError || (otherTabs ? 'drawchi is also open in another tab. Edit in one tab at a time, or changes in one can overwrite the other.' : '')} onToggle={() => { setSidebarCollapsed(true); setMobileSidebar(false); }} onNew={() => { setMobileSidebar(false); create(); }} onSelect={select} onRename={rename} onDelete={remove} onImport={importEntry} onImportDrive={location => void action(() => importPickedDrive(location), true)} onRefresh={refreshRemote} onRetryGroup={group => void retryLibraryGroup(group)} onPrepareGoogle={() => { void prepareGoogle().catch(() => {}); }} onReconnect={group => { if (group.status === 'locked') { openUnlock(); return; } if (group.status === 'missing') { setSettingsAccountId(null); setModal('settings'); return; } const account = accounts.find(a => a.id === group.location.accountId); if (group.location.provider === 'github') { setSettingsAccountId(account?.id || group.location.accountId); setModal('settings'); return; } void action(async () => { try { const connected = await connectGoogle(api, account?.login, true); await refreshAccounts(); await loadLibraryGroup(group, connected, libraryGeneration.current); } catch (e) { setGroups(previous => previous.map(item => item.key === group.key ? { ...item, status: 'auth', error: message(e) } : item)); } }); }} onSettings={() => { setSettingsAccountId(null); setModal('settings'); }}/></div>
-    <main className="workspace" ref={workspaceRef} tabIndex={-1}><TopBar vault={vault} onVault={() => { if (!vault.unlocked) openUnlock(); else void action(async () => { const status = dataOrThrow(await api.lockVault()); if (status) { setVault(status); await refreshAccounts(); } }); }} active={active} storage={active ? storageState(active.location, accounts) : 'browser'} storageLoading={!accountsAvailable} tags={tags} tagFocus={tagFocus} onRename={rename} onSetTags={updateTags} onMenu={() => { if (window.matchMedia('(max-width: 600px)').matches) setMobileSidebar(x => !x); else setSidebarCollapsed(x => !x); }} onPush={push} onPull={() => { if (active) void action(() => requestReplace(active.id, () => sync(active.id, active.location.accountId, 'pull'))); }} onExport={exportDrawing} onSnapshotScene={async () => { if (!active || !(await flush(true))) throw new Error('Could not save drawing.'); const session = dataOrThrow(await api.loadSession(active.id)); if (!session) throw new Error('Drawing not found.'); return session.sceneJSON; }} onHistory={() => { if (active && vault.enabled && !vault.unlocked && (active.location.encrypted || storageState(active.location, accounts) === 'locked')) openUnlock(async () => setHistoryOpen(true)); else setHistoryOpen(true); }} online={online} syncLabel={active?.location.provider !== 'browser' ? (syncing ? 'Saving…' : !online && settings.autoSync && active?.syncStatus === 'modified' ? 'Offline – will sync' : active?.syncStatus === 'synced' ? 'Saved' : '') : ''} exportDark={exportDark} onExportDark={setExportDark} onSettings={() => setModal('settings')} onChangeLocation={() => { if (active) startWizard({ kind: 'drawing', id: active.id, title: active.title }); }} onMoveBrowser={() => { if (active) void action(async () => { dataOrThrow(await api.setLocation(active.id, JSON.stringify({ provider: 'browser' }))); await refreshSessions(); setNotice({ text: 'Drawing moved to this browser. The remote file was not deleted.', error: false }); }, true); }} busy={busy}/>
+    <main className="workspace" ref={workspaceRef} tabIndex={-1}>
+      <TopBar
+        active={active} storage={activeStorage} storageLoading={!accountsAvailable} online={online} busy={busy}
+        localSaveLabel={localSaveLabel} localSavePending={localSavePending} remoteSyncLabel={remoteSyncLabel} remoteSyncFailed={remoteSyncFailed}
+        onRetryLocalSave={localSaveFailed ? () => { void action(async () => { await flush(true); }); } : undefined}
+        vault={vault} onVault={() => { if (!vault.unlocked) openUnlock(); else void action(async () => { const status = dataOrThrow(await api.lockVault()); if (status) { setVault(status); await refreshAccounts(); } }); }}
+        tags={tags} tagFocus={tagFocus} onRename={rename} onSetTags={updateTags}
+        onMenu={() => { if (window.matchMedia('(max-width: 600px)').matches) setMobileSidebar(x => !x); else setSidebarCollapsed(x => !x); }}
+        onPush={push} onPull={() => { if (active) void action(() => requestReplace(active.id, () => sync(active.id, active.location.accountId, 'pull'))); }}
+        onExport={exportDrawing} exportDark={exportDark} onExportDark={setExportDark}
+        onSnapshotScene={async () => { if (!active || !(await flush(true))) throw new Error('Could not save drawing.'); const session = dataOrThrow(await api.loadSession(active.id)); if (!session) throw new Error('Drawing not found.'); return session.sceneJSON; }}
+        onHistory={() => { if (active && vault.enabled && !vault.unlocked && (active.location.encrypted || activeStorage === 'locked')) openUnlock(async () => setHistoryOpen(true)); else setHistoryOpen(true); }}
+        onSettings={() => setModal('settings')}
+        onChangeLocation={() => { if (active) startWizard({ kind: 'drawing', id: active.id, title: active.title }); }}
+        onMoveBrowser={() => { if (active) void action(async () => { dataOrThrow(await api.setLocation(active.id, JSON.stringify({ provider: 'browser' }))); await refreshSessions(); setNotice({ text: 'Drawing moved to this browser. The remote file was not deleted.', error: false }); }, true); }}
+      />
       <div className={`canvas-wrap ${busy ? 'canvas-busy' : ''}`} onPointerDownCapture={markInteracted} onKeyDownCapture={markInteracted} onPasteCapture={markInteracted} onDropCapture={markInteracted} >{active ? <Excalidraw key={`${active.id}-${sceneKey}`} autoFocus initialData={initialData} theme={effectiveTheme} excalidrawAPI={setExcalidrawAPI} libraryReturnUrl={window.location.origin + import.meta.env.BASE_URL} onChange={(elements, appState, files) => { const signature = sceneSignature(elements, appState, files); if (shownScene.current?.key === `${active.id}-${sceneKey}` && shownScene.current.signature === signature) return; scheduleSave(active.id, `${active.id}-${sceneKey}`, serializeAsJSON(elements, appState, files, 'local'), signature); }}/> : <Welcome busy={busy} onStart={create} onSample={createSample}/>}</div>
       <div className="workspace-footer"><span><span className="online-dot"/> YOUR CREATIVE SPACE</span><span>MADE FOR IDEAS, BIG &amp; SMALL <span className="footer-spark"><BrandGlyph size={18}/></span></span></div>
     </main>

@@ -56,7 +56,8 @@ export class MockCloud {
             this.callback({ action: 'cancel' });
             return;
           }
-          this.callback({ action: 'picked', docs: [{ id: 'folder1', name: 'Diagrams' }] });
+          const choice = w.pickerChoice; w.pickerChoice = null;
+          this.callback({ action: 'picked', docs: [choice || { id: 'folder1', name: 'Diagrams' }] });
         } }; }
       }
       w.google = { accounts: { oauth2: { initTokenClient: (opts: any) => ({ requestAccessToken: () => {
@@ -65,7 +66,7 @@ export class MockCloud {
           opts.error_callback();
           return;
         }
-        opts.callback({ access_token: 'tok', expires_in: 3600, scope: w.googleScope || 'https://www.googleapis.com/auth/drive' });
+        opts.callback({ access_token: 'tok', expires_in: 3600, scope: w.googleScope || 'https://www.googleapis.com/auth/drive.file' });
       } }) } }, picker: { DocsView, DocsViewMode: { LIST: 'list' }, PickerBuilder, ViewId: { FOLDERS: 'folders', DOCS: 'docs' }, Action: { PICKED: 'picked', CANCEL: 'cancel' } } };
       w.gapi = { load: (_: string, opts: any) => opts.callback() };
     });
@@ -107,7 +108,6 @@ export class MockCloud {
       } else {
         const p = url.pathname;
         if (p === '/drive/v3/about') return this.reply(route, { user: { emailAddress: 'alice@example.test', displayName: 'Alice' } });
-        if (p === '/drive/v3/drives') return this.reply(route, { drives: [{ id: 'shared1', name: 'Team drive' }] });
         if (p === '/drive/v3/files' && method === 'GET') {
           const q = url.searchParams.get('q') || ''; const name = q.match(/name = '([^']+)'/)?.[1]; const parent = q.match(/'([^']+)' in parents/)?.[1];
           if (q.includes('application/vnd.google-apps.folder') && this.rejectNextDriveFolderList) {

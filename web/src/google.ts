@@ -9,7 +9,7 @@ type GoogleWindow = Window & { google: any; gapi: any }; // eslint-disable-line 
 let loading: Promise<void> | undefined;
 let loaded = false;
 const tokens = new Map<string, { value: string; expiresAt: number }>();
-const driveScope = 'https://www.googleapis.com/auth/drive';
+const driveScope = 'https://www.googleapis.com/auth/drive.file';
 // One promise per script URL: a retry after a partial failure must not append a
 // second copy of a script that already loaded.
 const scripts = new Map<string, Promise<void>>();
@@ -84,7 +84,9 @@ export async function pickGoogle(mode: 'folder' | 'file', accountId: string): Pr
     builder.addView(folders(picker.ViewId.DOCS).setParent('root'));
     builder.addView(folders(picker.ViewId.FOLDERS).setEnableDrives(true));
   } else {
-    builder.addView(new picker.DocsView(picker.ViewId.DOCS).setEnableDrives(true).setIncludeFolders(true));
+    const files = (viewId: string) => new picker.DocsView(viewId).setIncludeFolders(true);
+    builder.addView(files(picker.ViewId.DOCS).setParent('root'));
+    builder.addView(files(picker.ViewId.DOCS).setEnableDrives(true));
   }
   return new Promise((resolve, reject) => {
     let settled = false;

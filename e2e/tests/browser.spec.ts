@@ -418,10 +418,10 @@ test('Drive wizard reconnects a saved account directly from the account step', a
   await expect(dialog.getByRole('button', { name: 'Diagrams', exact: true })).toBeVisible();
 });
 
-test('Drive wizard does not connect without full Drive permission', async ({ page, cloud }) => {
+test('Drive wizard does not connect without Drive file permission', async ({ page, cloud }) => {
   await open(page); await create(page);
   const dialog = await openDriveAccountStep(page);
-  await page.evaluate(() => { (window as any).googleScope = 'https://www.googleapis.com/auth/drive.file'; });
+  await page.evaluate(() => { (window as any).googleScope = 'https://www.googleapis.com/auth/drive'; });
   await dialog.getByRole('button', { name: 'Continue with Google' }).click();
   await expect(dialog.getByText('Google Drive access was not granted.')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
@@ -736,20 +736,65 @@ test('Drive wizard can create a new folder and saves into it', async ({ page, cl
   expect([...cloud.drive.values()][0].parents).toEqual([cloud.folders.find(f => f.name === 'Team diagrams')!.id]);
 });
 
-test('Drive explorer browses shared drives and moves folders to trash', async ({ page, cloud }) => {
-  cloud.folders.push({ id: 'shared-folder', name: 'Shared folder', parents: ['shared1'] });
+test('Drive explorer picks any folder with Google Picker and moves folders to trash', async ({ page, cloud }) => {
   await open(page); await create(page);
   const dialog = await openDriveAccountStep(page);
   await dialog.getByRole('button', { name: 'Continue with Google' }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: /Choose folder in Drive/ }).click();
-  await dialog.getByRole('tab', { name: 'Shared drives' }).click();
-  await dialog.getByRole('button', { name: 'Team drive' }).click();
-  await expect(dialog.getByRole('button', { name: 'Shared folder', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('tab', { name: 'Shared drives' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: /Choose folder in Google Drive/ }).click();
+  await expect(dialog.locator('.folder-preview')).toContainText('Diagrams');
+  await dialog.getByRole('button', { name: /Choose folder in Drive/ }).click();
+  await expect(dialog.getByRole('button', { name: 'Diagrams', exact: true })).toBeVisible();
   page.once('dialog', prompt => { void prompt.accept(); });
-  await dialog.getByRole('button', { name: 'Move Shared folder to trash' }).click();
-  await expect(dialog.getByRole('button', { name: 'Shared folder', exact: true })).toHaveCount(0);
-  expect(cloud.folders.find(folder => folder.id === 'shared-folder')).toBeUndefined();
+  await dialog.getByRole('button', { name: 'Move Diagrams to trash' }).click();
+  await expect(dialog.getByRole('button', { name: 'Diagrams', exact: true })).toHaveCount(0);
+  expect(cloud.folders.find(folder => folder.id === 'folder1')).toBeUndefined();
   await dialog.getByRole('button', { name: 'Select folder' }).click();
-  await expect(dialog.locator('.folder-preview')).toContainText('Team drive');
+  await expect(dialog.locator('.folder-preview')).toContainText('My Drive');
+});
+
+async function saveDrawingToDrive(page: Page) {
+  const dialog = await openDriveAccountStep(page);
+  await dialog.getByRole('button', { name: 'Continue with Google' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByLabel('File name').fill('Saved drawing');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('header').getByText('Synced')).toBeVisible();
+}
+
+test('Drive import picker offers My Drive and shared drives and imports a picked file', async ({ page, cloud }) => {
+  await open(page); await create(page); await saveDrawingToDrive(page);
+  cloud.drive.set('existing-drive-file', {
+    id: 'existing-drive-file',
+    name: 'Shared plan.excalidraw',
+    parents: ['folder1'],
+    version: '1',
+    content: JSON.stringify({ type: 'excalidraw', version: 2, source: 'test', elements: [], appState: {}, files: {} }),
+    revisions: [{ id: '1', content: '{}', date: new Date().toISOString() }],
+  });
+  await page.evaluate(() => { (window as any).pickerChoice = { id: 'existing-drive-file', name: 'Shared plan.excalidraw' }; });
+  const importButton = page.getByRole('button', { name: 'Import from Drive…' });
+  await expect(importButton).toBeVisible();
+  await importButton.click();
+  await expect(page.getByRole('button', { name: 'Rename Shared plan' })).toBeVisible();
+  await expect.poll(async () => page.evaluate(async () => (await (window as any).drawchi.listSessions()).data.length)).toBe(2);
+  const views = await page.evaluate(() => (window as any).pickerViews.map((view: any) => ({ parent: view.parent, sharedDrives: view.sharedDrives })));
+  expect(views).toEqual(expect.arrayContaining([expect.objectContaining({ parent: 'root' }), expect.objectContaining({ sharedDrives: true })]));
+});
+
+test('Drive import picker cancels cleanly and rejects unsupported files', async ({ page, cloud }) => {
+  await open(page); await create(page); await saveDrawingToDrive(page);
+  const importButton = page.getByRole('button', { name: 'Import from Drive…' });
+  await expect(importButton).toBeVisible();
+  await page.evaluate(() => { (window as any).cancelPicker = true; });
+  await importButton.click();
+  await expect(page.getByText('Selection cancelled.')).toBeVisible();
+  await expect.poll(async () => page.evaluate(async () => (await (window as any).drawchi.listSessions()).data.length)).toBe(1);
+  await page.evaluate(() => { (window as any).pickerChoice = { id: 'notes', name: 'notes.txt' }; });
+  await importButton.click();
+  await expect(page.getByText('Choose an .excalidraw or .excalidraw.enc file.')).toBeVisible();
+  await expect.poll(async () => page.evaluate(async () => (await (window as any).drawchi.listSessions()).data.length)).toBe(1);
 });

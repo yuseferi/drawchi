@@ -14,6 +14,7 @@ import { sampleScene } from './sampleScene';
 import HistoryDrawer from './components/HistoryDrawer';
 import { UnlockDialog } from './components/VaultControls';
 import CommandPalette from './components/CommandPalette';
+import TemplatesDialog from './components/TemplatesDialog';
 import { LAST_BACKUP } from './components/BackupPanel';
 import { useOnline } from './hooks/useOnline';
 import { onUpdateAvailable, canInstall, onInstallAvailable, promptInstall, isStandalone } from './pwa';
@@ -176,7 +177,7 @@ export default function App() {
   const [groups, setGroups] = useState<LibraryGroup[]>([]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebar, setMobileSidebar] = useState(false);
-  const [modal, setModal] = useState<'settings' | 'wizard' | 'default' | 'fix' | null>(null);
+  const [modal, setModal] = useState<'settings' | 'wizard' | 'default' | 'fix' | 'templates' | null>(null);
   const [wizardProvider, setWizardProvider] = useState<'github' | 'gdrive' | undefined>();
   type WizardTarget = { kind: 'drawing'; id: string; title: string } | { kind: 'default' };
   const [wizardTarget, setWizardTarget] = useState<WizardTarget | null>(null);
@@ -199,12 +200,12 @@ export default function App() {
     const onKey = (event: KeyboardEvent) => {
       if (!shareHash && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
         event.preventDefault(); event.stopPropagation();
-        if (!wizardTargetRef.current) setPaletteOpen(open => !open);
+        if (!wizardTargetRef.current && modal !== 'templates') setPaletteOpen(open => !open);
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [shareHash]);
+  }, [shareHash, modal]);
   const [wizardSuspended, setWizardSuspended] = useState(false);
   const [settingsAccountId, setSettingsAccountId] = useState<string | null>(null);
   const [conflict, setConflict] = useState<{ id: string; title: string; accountId: string; provider: string; info: ConflictInfo } | null>(null);
@@ -413,7 +414,7 @@ export default function App() {
     finally { setBusy(false); }
   };
   useEffect(() => { if (shareHash) return; refreshRemote(); return () => { libraryGeneration.current++; }; }, [refreshRemote, shareHash]);
-  const activate = (session: Session) => { setActive(session); setSceneKey((n) => n + 1); localStorage.setItem(ACTIVE_KEY, session.id); };
+  const activate = (session: Session) => { setExcalidrawAPI(null); setActive(session); setSceneKey((n) => n + 1); localStorage.setItem(ACTIVE_KEY, session.id); };
   const requestReplace = async (id: string, run: () => Promise<void>) => {
     if (!(await flush(true))) return;
     const session = dataOrThrow(await api!.loadSession(id));
@@ -437,28 +438,49 @@ export default function App() {
     setReplaceRequest(null);
     await request.run();
   };
+  const queueActiveDrawing = () => {
+    if (!active || !settings.autoSync) return;
+    const lastEdit = lastEditBySession.current.get(active.id) || 0;
+    queueDue.current.set(active.id, lastEdit + (settings.autoSyncDelaySec || 30) * 1000);
+    setQueuePending(true);
+  };
   const create = () => { if (wizardTargetRef.current) return; void action(async () => {
-    if (active && settings.autoSync) { queueDue.current.set(active.id, (lastEditBySession.current.get(active.id) || 0) + (settings.autoSyncDelaySec || 30) * 1000); setQueuePending(true); }
+    queueActiveDrawing();
     const session = dataOrThrow(await api!.createSession('Untitled drawing'));
     if (session) { activate(session); await refreshSessions(); }
   }, true); };
-  const createSample = () => void action(async () => {
-    const scene = sampleScene();
-    const created = dataOrThrow(await api!.createSession('A little idea'));
-    if (!created) throw new Error('Could not create the sample.');
+  const createLocalDrawing = async (title: string, scene: string) => {
+    const created = dataOrThrow(await api!.createSession(title));
+    if (!created) throw new Error('Could not create the drawing.');
     try {
       dataOrThrow(await api!.saveSession(created.id, scene));
       const saved = dataOrThrow(await api!.loadSession(created.id));
-      if (!saved) throw new Error('Could not open the sample.');
-      activate(saved);
+      if (!saved) throw new Error('Could not open the drawing.');
+      return saved;
     } catch (error) {
       // Best-effort cleanup keeps a failed seed from leaving a blank drawing behind.
       try { dataOrThrow(await api!.deleteSession(created.id)); } catch { /* Preserve the original error. */ }
       throw error;
     }
+  };
+  const createSample = () => void action(async () => {
+    activate(await createLocalDrawing('A little idea', sampleScene()));
     await refreshSessions();
   }, true);
-  const select = (id: string) => { if (wizardTargetRef.current || id === active?.id || busy || !api) return; const previousId = active?.id; localStorage.setItem(ACTIVE_KEY, id); void action(async () => { try { if (!(await flush(true))) { if (previousId) localStorage.setItem(ACTIVE_KEY, previousId); return; } if (active && settings.autoSync) { queueDue.current.set(active.id, (lastEditBySession.current.get(active.id) || 0) + (settings.autoSyncDelaySec || 30) * 1000); setQueuePending(true); } const session = dataOrThrow(await api!.loadSession(id)); if (session) activate(session); else if (previousId) localStorage.setItem(ACTIVE_KEY, previousId); } catch (e) { if (previousId) localStorage.setItem(ACTIVE_KEY, previousId); throw e; } }); };
+  const createFromTemplate = async (name: string, sceneJSON: string): Promise<boolean> => {
+    if (busy || !api) return false;
+    setBusy(true);
+    try {
+      if (!(await flush())) throw new Error('Could not save changes to your current drawing. Try again before opening a template.');
+      const drawing = await createLocalDrawing(name, sceneJSON);
+      queueActiveDrawing();
+      activate(drawing);
+      setMobileSidebar(false);
+      await refreshSessions().catch(showError);
+      return true;
+    } finally { setBusy(false); }
+  };
+  const select = (id: string) => { if (wizardTargetRef.current || id === active?.id || busy || !api) return; const previousId = active?.id; localStorage.setItem(ACTIVE_KEY, id); void action(async () => { try { if (!(await flush(true))) { if (previousId) localStorage.setItem(ACTIVE_KEY, previousId); return; } queueActiveDrawing(); const session = dataOrThrow(await api!.loadSession(id)); if (session) activate(session); else if (previousId) localStorage.setItem(ACTIVE_KEY, previousId); } catch (e) { if (previousId) localStorage.setItem(ACTIVE_KEY, previousId); throw e; } }); };
   const rename = (id: string, title: string) => void action(async () => { dataOrThrow(await api!.renameSession(id, title)); await refreshSessions(); });
   const updateTags = async (id: string, next: string[]) => {
     if (!api?.setSessionTags) throw new Error('Tags are unavailable. Rebuild the Go engine to use them.');
@@ -681,7 +703,9 @@ export default function App() {
     else remoteSyncLabel = `Saved to ${provider}`;
   }
   return <div className="app-shell">
-    <div className={`sidebar-layer ${mobileSidebar ? 'mobile-open' : ''}`}><button className="sidebar-backdrop" aria-label="Close sidebar" onClick={() => setMobileSidebar(false)}/><Sidebar pinnedIds={pinnedIds} onTogglePin={id => updatePin(id, !pinnedIds.has(id))} api={api} thumbnails={thumbnails} backupReminder={sessions.some(s => s.location.provider === 'browser') && (!localStorage.getItem(LAST_BACKUP) || Date.now() - Date.parse(localStorage.getItem(LAST_BACKUP) || '') > 14 * 86400000)} onBackup={() => { setSettingsAccountId(null); setModal('settings'); }} sessions={sessions} tags={tags} filter={filter} onFilter={changeFilter} onEditTags={editTags} activeId={active?.id} groups={groups} collapsed={sidebarCollapsed && !mobileSidebar} busy={busy} backgroundError={backgroundError || (otherTabs ? 'drawchi is also open in another tab. Edit in one tab at a time, or changes in one can overwrite the other.' : '')} onToggle={() => { setSidebarCollapsed(true); setMobileSidebar(false); }} onNew={() => { setMobileSidebar(false); create(); }} onSelect={select} onRename={rename} onDelete={remove} onImport={importEntry} onImportDrive={location => void action(() => importPickedDrive(location), true)} onRefresh={refreshRemote} onRetryGroup={group => void retryLibraryGroup(group)} onPrepareGoogle={() => { void prepareGoogle().catch(() => {}); }} onReconnect={group => { if (group.status === 'locked') { openUnlock(); return; } if (group.status === 'missing') { setSettingsAccountId(null); setModal('settings'); return; } const account = accounts.find(a => a.id === group.location.accountId); if (group.location.provider === 'github') { setSettingsAccountId(account?.id || group.location.accountId); setModal('settings'); return; } void action(async () => { try { const connected = await connectGoogle(api, account?.login, true); await refreshAccounts(); await loadLibraryGroup(group, connected, libraryGeneration.current); } catch (e) { setGroups(previous => previous.map(item => item.key === group.key ? { ...item, status: 'auth', error: message(e) } : item)); } }); }} onSettings={() => { setSettingsAccountId(null); setModal('settings'); }}/></div>
+    <div className={`sidebar-layer ${mobileSidebar ? 'mobile-open' : ''}`}><button className="sidebar-backdrop" aria-label="Close sidebar" onClick={() => setMobileSidebar(false)}/><Sidebar
+      onTemplates={() => { setPaletteOpen(false); setModal('templates'); }}
+      pinnedIds={pinnedIds} onTogglePin={id => updatePin(id, !pinnedIds.has(id))} api={api} thumbnails={thumbnails} backupReminder={sessions.some(s => s.location.provider === 'browser') && (!localStorage.getItem(LAST_BACKUP) || Date.now() - Date.parse(localStorage.getItem(LAST_BACKUP) || '') > 14 * 86400000)} onBackup={() => { setSettingsAccountId(null); setModal('settings'); }} sessions={sessions} tags={tags} filter={filter} onFilter={changeFilter} onEditTags={editTags} activeId={active?.id} groups={groups} collapsed={sidebarCollapsed && !mobileSidebar} busy={busy} backgroundError={backgroundError || (otherTabs ? 'drawchi is also open in another tab. Edit in one tab at a time, or changes in one can overwrite the other.' : '')} onToggle={() => { setSidebarCollapsed(true); setMobileSidebar(false); }} onNew={() => { setMobileSidebar(false); create(); }} onSelect={select} onRename={rename} onDelete={remove} onImport={importEntry} onImportDrive={location => void action(() => importPickedDrive(location), true)} onRefresh={refreshRemote} onRetryGroup={group => void retryLibraryGroup(group)} onPrepareGoogle={() => { void prepareGoogle().catch(() => {}); }} onReconnect={group => { if (group.status === 'locked') { openUnlock(); return; } if (group.status === 'missing') { setSettingsAccountId(null); setModal('settings'); return; } const account = accounts.find(a => a.id === group.location.accountId); if (group.location.provider === 'github') { setSettingsAccountId(account?.id || group.location.accountId); setModal('settings'); return; } void action(async () => { try { const connected = await connectGoogle(api, account?.login, true); await refreshAccounts(); await loadLibraryGroup(group, connected, libraryGeneration.current); } catch (e) { setGroups(previous => previous.map(item => item.key === group.key ? { ...item, status: 'auth', error: message(e) } : item)); } }); }} onSettings={() => { setSettingsAccountId(null); setModal('settings'); }}/></div>
     <main className="workspace" ref={workspaceRef} tabIndex={-1}>
       <TopBar
         active={active} storage={activeStorage} storageLoading={!accountsAvailable} online={online} busy={busy}
@@ -729,7 +753,6 @@ export default function App() {
       else setNotice({ text: 'Drawing saved in this browser.', error: false });
     }}/></div>}
     {modal === 'fix' && active && <div className="modal-backdrop"><section className="modal storage-modal" role="dialog" aria-modal="true" aria-labelledby="fix-storage-title" onKeyDown={e => { if (e.key === 'Escape') setModal(null); }}><div className="modal-top"><span className="eyebrow">STORAGE NEEDS YOUR ATTENTION</span><button className="icon-button" aria-label="Close storage dialog" onClick={() => setModal(null)}><X size={19}/></button></div><h2 id="fix-storage-title" tabIndex={-1}>Fix storage</h2><p className="modal-intro">This drawing was linked to {active.location.label || (active.location.provider === 'github' ? 'GitHub' : 'Google Drive')} but that account isn't connected anymore.</p><div className="conflict-actions"><button onClick={() => { startWizard({ kind: 'drawing', id: active.id, title: active.title }, active.location.provider === 'gdrive' ? 'gdrive' : 'github'); }}><strong>Reconnect account</strong><small>Connect an account and choose where to save.</small></button><button onClick={() => { if (active) startWizard({ kind: 'drawing', id: active.id, title: active.title }); }}><strong>Choose another location</strong><small>Save this drawing somewhere else.</small></button><button onClick={() => void action(async () => { dataOrThrow(await api.setLocation(active.id, JSON.stringify({ provider: 'browser' }))); await refreshSessions(); setModal(null); }, true)}><strong>Keep it in this browser only</strong><small>Keep your drawing on this device.</small></button></div></section></div>}
-    {paletteOpen && <CommandPalette api={api} pinnedDrawings={pinnedDrawings} onClose={() => setPaletteOpen(false)} onSelect={select} commands={[{ label: 'New session', run: create }, { label: 'Save to…', run: () => { if (active) startWizard({ kind: 'drawing', id: active.id, title: active.title }); }, disabled: !active }, { label: 'Sync', run: push, disabled: !active || storageState(active.location, accounts) !== 'ok' || !online }, { label: 'History', run: () => setHistoryOpen(true), disabled: !active || storageState(active.location, accounts) !== 'ok' || !online }, { label: 'Export SVG', run: () => exportDrawing('svg'), disabled: !active }, { label: 'Export PNG', run: () => exportDrawing('png'), disabled: !active }, { label: 'Toggle theme', run: () => setTheme(effectiveTheme === 'dark' ? 'light' : 'dark') }, { label: 'Back up everything', run: () => { setSettingsAccountId(null); setModal('settings'); } }]}/>}
     {historyOpen && active && <HistoryDrawer
       key={active.id} api={api} onLocked={openUnlock} session={active} theme={effectiveTheme}
       getCurrentScene={() => {
@@ -739,6 +762,16 @@ export default function App() {
       onClose={() => setHistoryOpen(false)}
       onRestore={async revision => { await requestReplace(active.id, async () => { const session = dataOrThrow(await api.restoreRevision(active.id, revision)); if (session) { activate(session); await refreshSessions(); setHistoryOpen(false); setNotice({ text: 'Version restored. Sync to publish it.', error: false }); } }); }}
     />}
+    {modal === 'templates' && <TemplatesDialog
+      sourceTitle={active?.title}
+      getCurrentScene={active ? () => {
+        if (!excalidrawAPI) throw new Error('The current drawing is still loading. Try again in a moment.');
+        return serializeAsJSON(excalidrawAPI.getSceneElements(), excalidrawAPI.getAppState(), excalidrawAPI.getFiles(), 'local');
+      } : undefined}
+      onCreateDrawing={createFromTemplate}
+      onClose={() => setModal(null)}
+    />}
+    {paletteOpen && <CommandPalette api={api} pinnedDrawings={pinnedDrawings} onClose={() => setPaletteOpen(false)} onSelect={select} commands={[{ label: 'New session', run: create }, { label: 'Drawing templates', run: () => setModal('templates'), disabled: busy }, { label: 'Save to…', run: () => { if (active) startWizard({ kind: 'drawing', id: active.id, title: active.title }); }, disabled: !active }, { label: 'Sync', run: push, disabled: !active || storageState(active.location, accounts) !== 'ok' || !online }, { label: 'History', run: () => setHistoryOpen(true), disabled: !active || storageState(active.location, accounts) !== 'ok' || !online }, { label: 'Export SVG', run: () => exportDrawing('svg'), disabled: !active }, { label: 'Export PNG', run: () => exportDrawing('png'), disabled: !active }, { label: 'Toggle theme', run: () => setTheme(effectiveTheme === 'dark' ? 'light' : 'dark') }, { label: 'Back up everything', run: () => { setSettingsAccountId(null); setModal('settings'); } }]}/>}
     {replaceRequest && <div className="modal-backdrop replace-overlay"><section className="modal storage-modal" role="dialog" aria-modal="true" aria-labelledby="replace-title" onKeyDown={e => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); setReplaceRequest(null); } }}><div className="modal-top"><span className="eyebrow">UNSYNCED CHANGES</span><button className="icon-button" disabled={busy} aria-label="Close confirmation" onClick={() => setReplaceRequest(null)}><X size={19}/></button></div><h2 id="replace-title">Replace your unsynced changes?</h2><p className="modal-intro">Your local changes haven't been synced. You can keep a copy before replacing them.</p><div className="conflict-actions"><button disabled={busy} onClick={() => void action(() => resolveReplace(false))}><strong>Replace</strong></button><button disabled={busy} onClick={() => void action(() => resolveReplace(true))}><strong>Keep a copy and replace</strong></button><button disabled={busy} onClick={() => setReplaceRequest(null)}><strong>Cancel</strong></button></div></section></div>}
     {unlockOpen && <UnlockDialog api={api} onCancel={() => { unlockWork.current = undefined; setUnlockOpen(false); }} onDone={status => { setVault(status); setUnlockOpen(false); const work = unlockWork.current; unlockWork.current = undefined; void (async () => { try { await refreshAccounts(); if (work) await work(); } catch (error) { showError(error); } })(); }}/>}
     {update && <div className="update-toast" role="status">A new version of drawchi is ready <button onClick={() => { void (async () => { if (await flush(true)) update(); })(); }}>Reload</button><button onClick={() => setUpdate(null)} aria-label="Dismiss update"><X size={16}/></button></div>}

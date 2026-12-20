@@ -105,6 +105,133 @@ test('deleting a shape keeps one editor and persists the deletion', async ({ pag
   expect(duplicateKeys).toEqual([]);
 });
 
+test('drawing templates: save, reuse as independent drawings, rename and remove', async ({ page, cloud }) => {
+  await open(page); await create(page); await draw(page);
+  await page.evaluate(() => {
+    const image = document.createElement('canvas');
+    image.width = image.height = 24;
+    const ctx = image.getContext('2d')!;
+    ctx.fillStyle = 'purple';
+    ctx.fillRect(0, 0, 24, 24);
+    const bytes = Uint8Array.from(atob(image.toDataURL().split(',')[1]), char => char.charCodeAt(0));
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([bytes], 'sample.png', { type: 'image/png' }));
+    document.querySelector('canvas.interactive')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
+  });
+  const sessions = () => page.evaluate(async () => (await (window as any).drawchi.listSessions()).data as { id: string; title: string; location: { provider: string } }[]);
+  const liveElements = (id: string) => page.evaluate(async (id) => JSON.parse((await (window as any).drawchi.loadSession(id)).data.sceneJSON).elements.filter((element: any) => !element.isDeleted).length, id);
+  const files = (id: string) => page.evaluate(async (id) => JSON.parse((await (window as any).drawchi.loadSession(id)).data.sceneJSON).files, id);
+  await expect.poll(async () => { const [first] = await sessions(); return first ? liveElements(first.id) : 0; }).toBe(2);
+  const [source] = await sessions();
+  const sourceFiles = await files(source.id);
+  expect(Object.keys(sourceFiles)).toHaveLength(1);
+  const dialog = page.getByRole('dialog', { name: 'Start from a template' });
+
+  await page.getByRole('button', { name: 'Drawing templates' }).click();
+  await expect(dialog.getByText('No templates yet.')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.getByRole('dialog', { name: 'Search and commands' })).toHaveCount(0);
+  await dialog.getByLabel('Save current drawing as a template').fill('Flow starter');
+  await dialog.getByRole('button', { name: 'Save template' }).click();
+  await expect(dialog.getByRole('status')).toContainText('Saved “Flow starter”');
+  await expect(dialog.getByText('Flow starter', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'New session' })).toBeVisible();
+  await page.getByRole('button', { name: 'Drawing templates' }).click();
+  await expect(dialog.getByText('Flow starter', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Rename Flow starter' }).click();
+  await dialog.getByLabel('New name for Flow starter').fill('Flow base');
+  await dialog.getByRole('button', { name: 'Save name' }).click();
+  await expect(dialog.getByRole('status')).toContainText('Renamed to “Flow base”');
+  await expect(dialog.getByText('Flow starter', { exact: true })).toHaveCount(0);
+
+  await page.evaluate(() => {
+    const api = (window as any).drawchi;
+    api.originalSave = api.saveSession;
+    api.saveSession = async () => ({ ok: false, error: 'Could not write this drawing.' });
+  });
+  try {
+    await dialog.getByRole('button', { name: 'Use Flow base' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('Could not write this drawing.');
+    expect(await sessions()).toHaveLength(1);
+  } finally {
+    await page.evaluate(() => { const api = (window as any).drawchi; api.saveSession = api.originalSave; delete api.originalSave; });
+  }
+
+  await dialog.getByRole('button', { name: 'Use Flow base' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await sessions()).length).toBe(2);
+  const copy = (await sessions()).find(session => session.id !== source.id)!;
+  expect(copy.id).not.toBe(source.id);
+  expect(copy.location.provider).toBe('browser');
+  await expect.poll(() => liveElements(copy.id)).toBe(2);
+  expect(await files(copy.id)).toEqual(sourceFiles);
+
+  // Editing the copy changes neither the template nor the source drawing.
+  await page.locator('.excalidraw canvas.interactive').click();
+  await draw(page);
+  await expect.poll(() => liveElements(copy.id)).toBe(3);
+  expect(await liveElements(source.id)).toBe(2);
+
+  await page.getByRole('button', { name: 'Drawing templates' }).click();
+  await dialog.getByRole('button', { name: 'Use Flow base' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await sessions()).length).toBe(3);
+  const second = (await sessions()).find(session => session.id !== source.id && session.id !== copy.id)!;
+  expect(second.location.provider).toBe('browser');
+  await expect.poll(() => liveElements(second.id)).toBe(2);
+
+  await page.getByRole('button', { name: 'Drawing templates' }).click();
+  await dialog.getByRole('button', { name: 'Remove Flow base' }).click();
+  await dialog.getByRole('button', { name: 'Confirm remove Flow base' }).click();
+  await expect(dialog.getByRole('status')).toContainText('Removed “Flow base”');
+  await expect(dialog.getByText('No templates yet.')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Drawing templates' }).click();
+  await expect(dialog.getByText('No templates yet.')).toBeVisible();
+  expect((await sessions()).length).toBe(3);
+});
+
+test('opening a template leaves the previous drawing queued for auto-sync', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  const templatesButton = page.getByRole('button', { name: 'Drawing templates' });
+  const templates = page.getByRole('dialog', { name: 'Start from a template' });
+  await templatesButton.click();
+  await templates.getByLabel('Save current drawing as a template').fill('Starter');
+  await templates.getByRole('button', { name: 'Save template' }).click();
+  await expect(templates.getByRole('status')).toContainText('Saved “Starter”');
+  await templates.getByRole('button', { name: 'Close templates' }).click();
+  await github(page);
+
+  await page.evaluate(async () => {
+    const result = await (window as any).drawchi.setSettings(JSON.stringify({ autoSync: true, autoSyncDelaySec: 5 }));
+    if (!result.ok) throw new Error(result.error);
+  });
+  await page.reload();
+  const status = page.getByRole('group', { name: 'Drawing save status' });
+  await expect(status).toContainText('Saved to GitHub');
+  const puts = cloud.puts;
+  await page.locator('.excalidraw canvas.interactive').click();
+  await draw(page);
+  await expect(status).toContainText('Changes not synced to GitHub');
+  await templatesButton.click();
+  expect(cloud.puts).toBe(puts);
+  await templates.getByRole('button', { name: 'Use Starter' }).click();
+  await expect(page.getByRole('button', { name: 'Rename Starter' })).toBeVisible();
+  // The original must still be unsynced after the switch. A PUT while it was
+  // active would exercise the regular editor timer rather than the queue.
+  expect(cloud.puts).toBe(puts);
+
+  await expect.poll(() => cloud.puts, { timeout: 10_000 }).toBe(puts + 1);
+  await expect(page.getByRole('button', { name: 'Rename Starter' })).toBeVisible();
+  const [remote] = [...cloud.files.values()];
+  const scene = JSON.parse(Buffer.from(remote.content, 'base64').toString());
+  expect(scene.elements.filter((element: { isDeleted?: boolean }) => !element.isDeleted)).toHaveLength(1);
+});
+
 test('sessions: rename, add and filter tags, and persist on reload', async ({ page, cloud }) => {
   await open(page); await create(page);
   await page.getByRole('button', { name: 'Rename Untitled drawing' }).click();

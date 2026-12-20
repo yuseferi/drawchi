@@ -124,6 +124,81 @@ test('sessions: rename, add and filter tags, and persist on reload', async ({ pa
   await expect(page.getByLabel('Filter sessions by tag').getByRole('button', { name: /Planning/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('pinned drawings: pin via Actions, persist, rank in search, filter by tag and unpin', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  await page.getByRole('button', { name: 'Rename Untitled drawing' }).click();
+  await page.getByLabel('Session title').fill('Alpha plan'); await page.getByLabel('Session title').press('Enter');
+  await page.getByRole('button', { name: 'Add tags' }).click();
+  await page.getByLabel('Add a tag').fill('Work'); await page.getByLabel('Add a tag').press('Enter');
+  await page.getByRole('button', { name: 'Close tag editor' }).click();
+  await page.getByRole('button', { name: 'New session' }).click();
+  await expect(page.getByRole('button', { name: 'Rename Untitled drawing' })).toBeVisible();
+  await page.getByRole('button', { name: 'Rename Untitled drawing' }).click();
+  await page.getByLabel('Session title').fill('Alpha notes'); await page.getByLabel('Session title').press('Enter');
+  const pinned = page.getByRole('region', { name: 'Pinned drawings' });
+  const rows = page.locator('.sessions-list .session-item');
+  await expect(rows).toHaveCount(2);
+  await expect(pinned).toHaveCount(0);
+  await page.getByRole('button', { name: 'Actions for Alpha plan' }).click();
+  await page.getByRole('button', { name: 'Pin drawing' }).click();
+  await expect(pinned.getByText('Alpha plan')).toBeVisible();
+  await expect(page.getByText('Alpha plan')).toHaveCount(1);
+  await expect(rows.first()).toContainText('Alpha plan');
+  await expect(page.getByRole('button', { name: 'Actions for Alpha plan' })).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Pinned drawings' }).getByText('Alpha plan')).toBeVisible();
+  await expect(rows.first()).toContainText('Alpha plan');
+  await page.keyboard.press('ControlOrMeta+k');
+  const palette = page.getByRole('dialog', { name: 'Search and commands' });
+  await expect(palette.locator('.palette-results button').first()).toContainText('Alpha plan');
+  await palette.getByLabel('Search drawings and commands').fill('Alpha');
+  await expect(palette.getByRole('button').filter({ hasText: /Alpha/ })).toHaveCount(2);
+  await expect(palette.getByRole('button').filter({ hasText: /Alpha/ }).first()).toContainText('Alpha plan');
+  await page.keyboard.press('Escape');
+  const filter = page.getByLabel('Filter sessions by tag');
+  await filter.getByRole('button', { name: /Work/ }).click();
+  await expect(rows).toHaveCount(1);
+  await page.getByRole('button', { name: 'Actions for Alpha plan' }).click();
+  await page.getByRole('button', { name: 'Unpin drawing' }).click();
+  await expect(page.getByRole('region', { name: 'Pinned drawings' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Actions for Alpha plan' })).toBeFocused();
+});
+
+test('a stale session list does not remove a newly pinned drawing', async ({ page, cloud }) => {
+  await open(page); await create(page);
+  await page.getByRole('button', { name: 'Rename Untitled drawing' }).click();
+  const title = page.getByLabel('Session title');
+  await title.fill('Earlier drawing'); await title.press('Enter');
+  await expect(page.getByRole('button', { name: 'Rename Earlier drawing' })).toBeVisible();
+
+  await page.evaluate(() => {
+    const app = window as typeof window & { releaseStaleSessions?: () => void };
+    const api = (window as any).drawchi;
+    const list = api.listSessions;
+    api.listSessions = async () => {
+      api.listSessions = list;
+      const snapshot = await list();
+      await new Promise<void>(resolve => { app.releaseStaleSessions = resolve; });
+      return snapshot;
+    };
+    window.dispatchEvent(new StorageEvent('storage', { key: 'goexcali_sessions_index' }));
+  });
+  await page.waitForFunction(() => (window as typeof window & { releaseStaleSessions?: () => void }).releaseStaleSessions !== undefined);
+
+  await create(page);
+  await page.getByRole('button', { name: 'Actions for Untitled drawing' }).click();
+  await page.getByRole('button', { name: 'Pin drawing' }).click();
+  const pinned = page.getByRole('region', { name: 'Pinned drawings' });
+  await expect(pinned.getByText('Untitled drawing')).toBeVisible();
+  await page.evaluate(async () => {
+    (window as typeof window & { releaseStaleSessions?: () => void }).releaseStaleSessions?.();
+    await new Promise(requestAnimationFrame);
+  });
+
+  await page.reload();
+  await expect(pinned.getByText('Untitled drawing')).toBeVisible();
+});
+
 test('GitHub wizard saves a new drawing', async ({ page, cloud }) => {
   await open(page); await create(page); await github(page);
   expect(cloud.puts).toBe(1); expect(cloud.files.size).toBe(1);

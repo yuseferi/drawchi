@@ -45,6 +45,8 @@ export default function LiveRoom({ room, hostScene, theme, onExit, onSaveCopy, o
     let socket: WebSocket | undefined;
     let key: CryptoKey;
     let tick: ReturnType<typeof setTimeout> | undefined;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let finishTimer: ReturnType<typeof setTimeout> | undefined;
     let sending = Promise.resolve();
     let receiving = Promise.resolve();
     let outgoingCount = 0;
@@ -121,6 +123,7 @@ export default function LiveRoom({ room, hostScene, theme, onExit, onSaveCopy, o
       editor.updateScene({ elements, appState: color ? { viewBackgroundColor: color } : undefined, captureUpdate: CaptureUpdateAction.NEVER });
       if (!initialized) {
         initialized = true;
+        clearTimeout(timeout);
         editor.scrollToContent();
         setHasDraft(true);
         if (!ending) setPhase('live');
@@ -141,7 +144,7 @@ export default function LiveRoom({ room, hostScene, theme, onExit, onSaveCopy, o
       }, 100);
     };
     const unsubscribe = editor.onChange(schedule);
-    const timeout = setTimeout(() => {
+    timeout = setTimeout(() => {
       if (!ready || !initialized) fail('Could not open this room. The invite may be invalid or the host may have left.');
     }, 15_000);
 
@@ -149,7 +152,7 @@ export default function LiveRoom({ room, hostScene, theme, onExit, onSaveCopy, o
       if (typeof event.data === 'string') {
         let type: string | undefined;
         try { type = JSON.parse(event.data)?.type; } catch { return; }
-        if (type === 'ready') { ready = true; setPhase(host ? 'live' : 'waiting'); schedule(); }
+        if (type === 'ready') { ready = true; if (initialized) clearTimeout(timeout); setPhase(host ? 'live' : 'waiting'); schedule(); }
         if (type === 'peer-joined' && host) { snapshots++; schedule(); }
         return;
       }
@@ -180,19 +183,27 @@ export default function LiveRoom({ room, hostScene, theme, onExit, onSaveCopy, o
           cursorTimers.delete(id);
           if (available) editor.updateScene({ collaborators, captureUpdate: CaptureUpdateAction.NEVER });
         }, 5000));
-      }).catch(error => fail(errorText(error))).finally(() => { queuedBytes -= frame.byteLength; });
+      }).catch(() => {
+        if (available) setError(current => current || 'Ignored an invalid message from another participant.');
+      }).finally(() => { queuedBytes -= frame.byteLength; });
     };
 
     const finish = () => {
       ending = true;
       ready = false;
       clearTimeout(tick);
+      clearTimeout(timeout);
       void receiving.then(() => {
         if (!available) return;
-        try { applyPending(true); } catch (error) { setError(errorText(error)); }
-        collaborators.clear();
-        editor.updateScene({ collaborators, captureUpdate: CaptureUpdateAction.NEVER });
-        setPhase('ended');
+        const complete = () => {
+          if (!available) return;
+          if (editor.getAppState().isLoading) { finishTimer = setTimeout(complete, 100); return; }
+          try { applyPending(true); } catch (error) { setError(errorText(error)); }
+          collaborators.clear();
+          editor.updateScene({ collaborators, captureUpdate: CaptureUpdateAction.NEVER });
+          setPhase('ended');
+        };
+        complete();
       });
     };
     controls.current = {
@@ -231,6 +242,7 @@ export default function LiveRoom({ room, hostScene, theme, onExit, onSaveCopy, o
       available = false;
       clearTimeout(timeout);
       clearTimeout(tick);
+      clearTimeout(finishTimer);
       for (const timer of cursorTimers.values()) clearTimeout(timer);
       unsubscribe();
       controls.current = null;

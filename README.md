@@ -6,7 +6,7 @@
 
 **drawchi is a free, open-source Excalidraw workspace that gives every drawing a home:
 your browser, your GitHub repo, or your Google Drive.**<br>
-No account. No server. Your drawings go only where you send them.
+No drawchi account. Your drawings go only where you send them.
 
 [![CI](https://github.com/yuseferi/drawchi/actions/workflows/ci.yml/badge.svg)](https://github.com/yuseferi/drawchi/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/yuseferi/drawchi?color=6965db)](https://github.com/yuseferi/drawchi/releases)
@@ -46,6 +46,9 @@ the team's Drive folder. Quick ideas can stay right in your browser.
   GitHub or Drive revision. On narrow screens, switch between labelled panes.
 - **Reusable templates.** Save the current drawing and embedded images as a browser-local
   template from **Drawing templates**, then start independent copies from it.
+- **Live rooms (optional).** On sites with a collaboration relay, **Share → Start live room**
+  opens an encrypted temporary editing session. Room edits stay separate until you apply
+  them or save a copy.
 - **Safer Google Drive access.** drawchi requests only the `drive.file` scope and uses Google
   Picker to choose folders. Import shows both My Drive and shared drives, and Drive sync
   ignores metadata-only version changes.
@@ -81,6 +84,14 @@ and folder from lists.
   drawing is compressed into the link itself (the URL fragment), so no server stores it.
 - Anyone with the link can open a read-only snapshot and **save a copy** to edit in their own
   workspace. Links can get long for image-heavy drawings; export a file instead when they do.
+
+### Edit together in a live room
+
+On sites with a [collaboration relay](docs/deployment.md#optional-live-collaboration), open
+**Share → Start live room**. Guests can edit in Excalidraw using the invite link without
+access to your GitHub or Drive account. The room starts with a copy of the drawing; after
+ending the room, apply the result to the original draft or save a separate copy.
+Subsequent cloud saves use the usual sync and conflict rules.
 
 ### Never lose a version
 
@@ -157,15 +168,15 @@ for progress and discussion about priorities.
 | End-to-end encrypted storage | — | ✅ (optional) |
 | Command-line sync | — | ✅ |
 | AI agents can create and edit diagrams (MCP) | — | ✅ |
-| Real-time collaboration | ✅ | — (use Excalidraw for live sessions) |
+| Real-time collaboration | ✅ | ✅ (optional relay) |
 
 drawchi uses the same open-source Excalidraw editor, and the files are standard
 `.excalidraw`, so you can open them in Excalidraw, VS Code, or Obsidian at any time.
 
 ## Private by design
 
-- **No drawchi server.** The app is a static website, and your browser talks directly to
-  GitHub or Google.
+- **Static workspace.** Your browser talks directly to GitHub or Google. Temporary live
+  rooms use an optional relay that forwards encrypted messages and stores no drawings.
 - **No analytics, no ads, no tracking.**
 - **Access permissions.** GitHub uses a fine-grained token limited to the repos you pick.
   The web app and CLI use Google's `drive.file` scope, so drawchi can only access drawings and folders it creates or that you pick.
@@ -186,8 +197,8 @@ Guides: [Save an Excalidraw diagram to GitHub](https://drawchi.app/save-excalidr
 ## FAQ
 
 **Is it really free?**
-Yes. drawchi is MIT-licensed open source with no paid tier. It runs as a static site, so
-there are no servers to pay for.
+Yes. drawchi is MIT-licensed open source with no paid tier. The workspace runs on a
+static site; a separate relay is only needed when enabling live rooms.
 
 **Can I use my existing `.excalidraw` files?**
 Yes. Open a local file from the canvas menu (☰ → **Open**), or import files from your repo
@@ -200,7 +211,7 @@ folder. drawchi warns about conflicting edits instead of overwriting them, and G
 review through pull requests.
 
 **Why does GitHub need a token instead of "Sign in with GitHub"?**
-GitHub's one-click sign-in requires a server, and drawchi doesn't have one. The wizard opens
+GitHub's one-click sign-in requires an authentication backend, and drawchi doesn't run one. The wizard opens
 GitHub's token page already filled in, so it takes about 30 seconds, once.
 
 **What happens if I clear my browser?**

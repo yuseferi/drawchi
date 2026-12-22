@@ -12,7 +12,16 @@ export const ROOM_MAX_BYTES = 5 * 1024 * 1024;
 export type RoomInvite = { id: string; secret: string };
 export type RoomMessage =
   | { type: 'scene' | 'snapshot'; elements: readonly OrderedExcalidrawElement[]; files: BinaryFiles; background?: string }
-  | { type: 'cursor'; peer: string; pointer: CollaboratorPointer; button: 'up' | 'down' };
+  | { type: 'cursor'; peer: string; pointer: CollaboratorPointer; button: 'up' | 'down' }
+  | { type: 'presence'; peer: string; name: string; role: 'host' | 'guest' };
+
+const PEER_ID = /^[a-f0-9-]{16,64}$/;
+function validPeer(peer: unknown): peer is string {
+  return typeof peer === 'string' && PEER_ID.test(peer);
+}
+function validName(name: unknown): name is string {
+  return typeof name === 'string' && name.trim().length > 0 && name.length <= 40 && !/[\u0000-\u001f\u007f]/.test(name);
+}
 
 function relayURL(): URL {
   if (!RELAY_URL) throw new Error('Live rooms are not configured on this site.');
@@ -83,8 +92,12 @@ export async function openRoomMessage(room: RoomInvite, key: CryptoKey, frame: A
   const iv = new Uint8Array(frame.slice(0, IV_BYTES));
   const plain = await crypto.subtle.decrypt(cipherParams(room, iv), key, frame.slice(IV_BYTES));
   const data = JSON.parse(new TextDecoder().decode(plain)) as RoomMessage | null;
+  if (data?.type === 'presence') {
+    if (!validPeer(data.peer) || !validName(data.name) || (data.role !== 'host' && data.role !== 'guest')) throw new Error('Invalid live room presence.');
+    return { type: 'presence', peer: data.peer, name: data.name.trim(), role: data.role };
+  }
   if (data?.type === 'cursor') {
-    if (typeof data.peer !== 'string' || !/^[a-f0-9-]{16,64}$/.test(data.peer) || !Number.isFinite(data.pointer?.x) || !Number.isFinite(data.pointer?.y)
+    if (!validPeer(data.peer) || !Number.isFinite(data.pointer?.x) || !Number.isFinite(data.pointer?.y)
       || (data.pointer.tool !== 'pointer' && data.pointer.tool !== 'laser') || (data.button !== 'up' && data.button !== 'down')) throw new Error('Invalid live room cursor.');
     return data;
   }

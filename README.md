@@ -91,7 +91,8 @@ On sites with a [collaboration relay](docs/deployment.md#optional-live-collabora
 **Share → Start live room**. Guests can edit in Excalidraw using the invite link without
 access to your GitHub or Drive account. The room starts with a copy of the drawing; after
 ending the room, apply the result to the original draft or save a separate copy.
-Subsequent cloud saves use the usual sync and conflict rules.
+Participants get friendly names and distinct cursor colours, and can change their name in
+the room bar. Subsequent cloud saves use the usual sync and conflict rules.
 
 ### Never lose a version
 

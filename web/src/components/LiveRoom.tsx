@@ -6,9 +6,50 @@ import BrandGlyph from './BrandGlyph';
 import { importRoomKey, openRoomMessage, roomInviteURL, roomSocketURL, ROOM_MAX_BYTES, sealRoomMessage, type RoomInvite, type RoomMessage } from '../liveCollaboration';
 
 type PointerMessage = Extract<RoomMessage, { type: 'cursor' }>;
-type SceneMessage = Exclude<RoomMessage, PointerMessage>;
+type SceneMessage = Exclude<RoomMessage, PointerMessage | Extract<RoomMessage, { type: 'presence' }>>;
+type RoomColor = { background: string; stroke: string };
+type Participant = { peer: string; name: string; role: 'host' | 'guest'; color: RoomColor };
+const NAME_KEY = 'goexcali_live_name';
+const NAME_MAX = 40;
+const CURSOR_COLORS: RoomColor[] = [
+  { background: '#ffd8a8', stroke: '#d9480f' },
+  { background: '#b2f2bb', stroke: '#2b8a3e' },
+  { background: '#a5d8ff', stroke: '#1971c2' },
+  { background: '#d0bfff', stroke: '#6741d9' },
+  { background: '#ffc9c9', stroke: '#c92a2a' },
+  { background: '#99e9f2', stroke: '#0c8599' },
+  { background: '#ffec99', stroke: '#e67700' },
+  { background: '#eebefa', stroke: '#9c36b5' },
+];
+const NAME_ADJECTIVES = ['Amber', 'Bold', 'Coral', 'Dusty', 'Eager', 'Fuzzy', 'Gentle', 'Happy', 'Indigo', 'Jolly', 'Kind', 'Lucky', 'Mellow', 'Nova', 'Quiet', 'Sunny', 'Tidy', 'Violet', 'Witty', 'Zesty'];
+const NAME_ANIMALS = ['Badger', 'Crane', 'Dolphin', 'Eagle', 'Finch', 'Fox', 'Gecko', 'Heron', 'Koala', 'Lynx', 'Otter', 'Panda', 'Quail', 'Robin', 'Seal', 'Tiger', 'Wren', 'Yak'];
 const fingerprint = (element: OrderedExcalidrawElement) => `${element.version}:${element.versionNonce}:${element.index}`;
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'The room connection failed.';
+
+function randomPeerId(): string {
+  return crypto.randomUUID();
+}
+function peerColor(peer: string): RoomColor {
+  let hash = 0;
+  for (const char of peer) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return CURSOR_COLORS[hash % CURSOR_COLORS.length];
+}
+function generatedName(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(2));
+  return `${NAME_ADJECTIVES[bytes[0] % NAME_ADJECTIVES.length]} ${NAME_ANIMALS[bytes[1] % NAME_ANIMALS.length]}`;
+}
+function cleanName(value: string, fallback: string): string {
+  return value.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, NAME_MAX).trim() || fallback;
+}
+function storedName(): string {
+  try {
+    const saved = localStorage.getItem(NAME_KEY);
+    if (saved) return cleanName(saved, generatedName());
+  } catch { /* localStorage can be unavailable in private contexts. */ }
+  const name = generatedName();
+  try { localStorage.setItem(NAME_KEY, name); } catch { /* Best-effort persistence. */ }
+  return name;
+}
 
 export default function LiveRoom({ room, hostScene, theme, onExit, onSaveCopy, onApply }: {
   room: RoomInvite | null;
@@ -34,7 +75,32 @@ export default function LiveRoom({ room, hostScene, theme, onExit, onSaveCopy, o
   const [saving, setSaving] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
   const [showLink, setShowLink] = useState(false);
-  const controls = useRef<{ end: () => void; pointer: (message: Omit<PointerMessage, 'type' | 'peer'>) => void } | null>(null);
+  const peer = useRef(randomPeerId()).current;
+  const selfColor = peerColor(peer);
+  const [displayName, setDisplayName] = useState(storedName);
+  const nameRef = useRef(displayName);
+  const [participants, setParticipants] = useState<Participant[]>([]);
+  const controls = useRef<{ end: () => void; pointer: (message: Omit<PointerMessage, 'type' | 'peer'>) => void; rename: (name: string) => void } | null>(null);
+
+  const updateName = (value: string) => {
+    const next = value.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, NAME_MAX);
+    setDisplayName(next);
+    try { localStorage.setItem(NAME_KEY, next); } catch { /* Best-effort persistence. */ }
+    const cleaned = cleanName(next, host ? 'Host' : 'Participant');
+    if (nameRef.current !== cleaned) {
+      nameRef.current = cleaned;
+      controls.current?.rename(cleaned);
+    }
+  };
+  const finishNameEdit = () => {
+    const cleaned = cleanName(displayName, host ? 'Host' : 'Participant');
+    if (cleaned !== displayName) {
+      setDisplayName(cleaned);
+      try { localStorage.setItem(NAME_KEY, cleaned); } catch { /* Best-effort persistence. */ }
+    }
+    nameRef.current = cleaned;
+    controls.current?.rename(cleaned);
+  };
 
   useEffect(() => {
     if (!room || !editor) return;
@@ -55,12 +121,13 @@ export default function LiveRoom({ room, hostScene, theme, onExit, onSaveCopy, o
     let pending: SceneMessage[] = [];
     let snapshots = 0;
     let lastPointer = 0;
-    const peer = crypto.randomUUID();
     const sent = new Map<string, string>();
     const filesSent = new Set<string>();
     const collaborators = new Map<SocketId, Collaborator>();
     const cursorTimers = new Map<SocketId, ReturnType<typeof setTimeout>>();
+    const participantMap = new Map<string, Participant>();
     let background: string | undefined;
+    setParticipants([]);
 
     const fail = (message: string) => {
       if (!available) return;
@@ -81,6 +148,8 @@ export default function LiveRoom({ room, hostScene, theme, onExit, onSaveCopy, o
         socket.send(frame);
       }).catch(error => fail(errorText(error))).finally(() => { outgoingCount--; });
     };
+    const publishParticipants = () => setParticipants([...participantMap.values()].sort((left, right) => left.name.localeCompare(right.name)));
+    const sendPresence = () => send({ type: 'presence', peer, name: nameRef.current, role: host ? 'host' : 'guest' });
 
     const sendScene = (snapshot = false) => {
       if (!ready || !initialized || socket?.readyState !== WebSocket.OPEN || editor.getAppState().isLoading) return;
@@ -152,8 +221,8 @@ export default function LiveRoom({ room, hostScene, theme, onExit, onSaveCopy, o
       if (typeof event.data === 'string') {
         let type: string | undefined;
         try { type = JSON.parse(event.data)?.type; } catch { return; }
-        if (type === 'ready') { ready = true; if (initialized) clearTimeout(timeout); setPhase(host ? 'live' : 'waiting'); schedule(); }
-        if (type === 'peer-joined' && host) { snapshots++; schedule(); }
+        if (type === 'ready') { ready = true; if (initialized) clearTimeout(timeout); setPhase(host ? 'live' : 'waiting'); sendPresence(); schedule(); }
+        if (type === 'peer-joined' && host) { snapshots++; sendPresence(); schedule(); }
         return;
       }
       if (!(event.data instanceof ArrayBuffer)) return;
@@ -166,6 +235,21 @@ export default function LiveRoom({ room, hostScene, theme, onExit, onSaveCopy, o
       receiving = receiving.then(async () => {
         const message = await openRoomMessage(room, key, frame);
         if (!available) return;
+        if (message.type === 'presence') {
+          if (ending || message.peer === peer) return;
+          const seen = participantMap.has(message.peer);
+          const participant: Participant = { peer: message.peer, name: message.name, role: message.role, color: peerColor(message.peer) };
+          participantMap.set(message.peer, participant);
+          publishParticipants();
+          const id = message.peer as SocketId;
+          const collaborator = collaborators.get(id);
+          if (collaborator) {
+            collaborators.set(id, { ...collaborator, username: participant.name, color: participant.color });
+            editor.updateScene({ collaborators, captureUpdate: CaptureUpdateAction.NEVER });
+          }
+          if (!seen) sendPresence();
+          return;
+        }
         if (message.type !== 'cursor') {
           pending.push(message);
           pendingBytes += frame.byteLength;
@@ -175,7 +259,8 @@ export default function LiveRoom({ room, hostScene, theme, onExit, onSaveCopy, o
         if (ending || !initialized) return;
         const id = message.peer as SocketId;
         if (!collaborators.has(id) && collaborators.size >= 8) return;
-        collaborators.set(id, { pointer: message.pointer, button: message.button, username: 'Room participant' });
+        const participant = participantMap.get(message.peer);
+        collaborators.set(id, { pointer: message.pointer, button: message.button, username: participant?.name ?? 'Participant', color: participant?.color ?? peerColor(message.peer), id, socketId: id });
         editor.updateScene({ collaborators, captureUpdate: CaptureUpdateAction.NEVER });
         clearTimeout(cursorTimers.get(id));
         cursorTimers.set(id, setTimeout(() => {
@@ -219,6 +304,10 @@ export default function LiveRoom({ room, hostScene, theme, onExit, onSaveCopy, o
         if (!initialized || ending || now - lastPointer < 50) return;
         lastPointer = now;
         send({ type: 'cursor', peer, pointer, button });
+      },
+      rename: name => {
+        nameRef.current = name;
+        sendPresence();
       },
     };
 
@@ -286,7 +375,18 @@ export default function LiveRoom({ room, hostScene, theme, onExit, onSaveCopy, o
         </>}
       </div>
     </header>
-    {canOpen && <div className="shared-caption live-room-caption"><span role="status">{status} {copyStatus}</span><span>{phase === 'ended' ? 'Review the final canvas before keeping it.' : 'Anyone with an invite can edit. Room edits stay separate from saved drawings.'}</span></div>}
+    {canOpen && <div className="shared-caption live-room-caption">
+      <span role="status">{status} {copyStatus}</span>
+      <div className="live-room-people" aria-label="People in this room">
+        <label className="live-room-chip live-room-you" title="Change how your name appears to others">
+          <i style={{ background: selfColor.stroke }} aria-hidden="true"/>
+          <span className="sr-only">Your display name</span>
+          <input aria-label="Your display name" maxLength={NAME_MAX} value={displayName} disabled={phase === 'ended' || phase === 'ending'} onChange={event => updateName(event.target.value)} onBlur={finishNameEdit}/>
+        </label>
+        {participants.map(participant => <span className="live-room-chip" key={participant.peer} title={participant.role === 'host' ? 'Host' : 'Guest'}><i style={{ background: participant.color.stroke }} aria-hidden="true"/>{participant.name}{participant.role === 'host' ? ' · host' : ''}</span>)}
+      </div>
+      <span>{phase === 'ended' ? 'Review the final canvas before keeping it.' : 'Anyone with an invite can edit. Room edits stay separate from saved drawings.'}</span>
+    </div>}
     {showLink && room && phase === 'live' && <label className="live-room-link">Invite link <input autoFocus readOnly value={roomInviteURL(room)} onFocus={event => event.currentTarget.select()}/></label>}
     {error && <div className="shared-save-error" role="alert">{error}</div>}
     {canOpen && <main className="shared-canvas" aria-label="Live room canvas">

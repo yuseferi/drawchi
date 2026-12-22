@@ -19,6 +19,7 @@ rename.
 | Last opened session, tag filter, theme, last backup time | `localStorage` | `goexcali_active_session`, `goexcali_tag_filter`, `goexcali_theme`, `goexcali_last_backup` |
 | Shape library, sidebar thumbnails | IndexedDB `goexcali` / `scenes` | `goexcali_library`, `goexcali_thumb_<id>` |
 | Encryption verifier (salt plus an encrypted check value, never the passphrase) | `localStorage` | `goexcali_vault` |
+| Live-room display name | `localStorage` | `goexcali_live_name` |
 
 **Google access tokens are never stored.** They stay in memory for about an hour and are
 gone when you close or reload the tab. Only the Google account's email, name, and photo URL

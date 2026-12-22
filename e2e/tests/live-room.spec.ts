@@ -177,6 +177,12 @@ test('a guest joins, edits, and both keep the result after the host ends the roo
     await expect.poll(() => ink(guest), { timeout: 15000 }).toBeGreaterThan(0);
     await expect(guest.getByRole('button', { name: 'Leave live session' })).toBeVisible();
 
+    // Participant names are shared both ways and replace the old generic label.
+    await page.getByLabel('Your display name').fill('Host Person');
+    await guest.getByLabel('Your display name').fill('Guest Person');
+    await expect(guest.locator('.live-room-people')).toContainText('Host Person');
+    await expect(page.locator('.live-room-people')).toContainText('Guest Person');
+
     // Guest edit: a new ellipse reaches the host.
     await draw(guest, 'o', 100, 60, { x: -260, y: -140 });
     await expect.poll(() => ink(page), { timeout: 15000 }).toBeGreaterThan(hostRectangleInk);

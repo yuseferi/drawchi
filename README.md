@@ -47,7 +47,8 @@ the team's Drive folder. Quick ideas can stay right in your browser.
 - **Reusable templates.** Save the current drawing and embedded images as a browser-local
   template from **Drawing templates**, then start independent copies from it.
 - **Live rooms (optional).** On sites with a collaboration relay, **Share → Start live room**
-  opens an encrypted temporary editing session. Room edits stay separate until you apply
+  opens an encrypted temporary editing session. Participants get friendly display names,
+  distinct cursor colors, and a live presence list. Room edits stay separate until you apply
   them or save a copy.
 - **Safer Google Drive access.** drawchi requests only the `drive.file` scope and uses Google
   Picker to choose folders. Import shows both My Drive and shared drives, and Drive sync
@@ -91,8 +92,9 @@ On sites with a [collaboration relay](docs/deployment.md#optional-live-collabora
 **Share → Start live room**. Guests can edit in Excalidraw using the invite link without
 access to your GitHub or Drive account. The room starts with a copy of the drawing; after
 ending the room, apply the result to the original draft or save a separate copy.
-Participants get friendly names and distinct cursor colours, and can change their name in
-the room bar. Subsequent cloud saves use the usual sync and conflict rules.
+Each participant gets a friendly generated display name, a distinct cursor color, and a
+presence chip in the room bar. Click your own name to change it and everyone in the room
+sees the update. Subsequent cloud saves use the usual sync and conflict rules.
 
 ### Never lose a version
 

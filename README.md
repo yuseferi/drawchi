@@ -46,6 +46,9 @@ the team's Drive folder. Quick ideas can stay right in your browser.
   GitHub or Drive revision. On narrow screens, switch between labelled panes.
 - **Reusable templates.** Save the current drawing and embedded images as a browser-local
   template from **Drawing templates**, then start independent copies from it.
+- **Live rooms (optional).** On sites with a collaboration relay, **Share → Start live room**
+  opens an encrypted temporary editing session. Room edits stay separate until you apply
+  them or save a copy.
 - **Safer Google Drive access.** drawchi requests only the `drive.file` scope and uses Google
   Picker to choose folders. Import shows both My Drive and shared drives, and Drive sync
   ignores metadata-only version changes.

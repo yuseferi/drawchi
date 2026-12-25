@@ -9,6 +9,8 @@ your browser, your GitHub repo, or your Google Drive.**<br>
 No drawchi account. Your drawings go only where you send them.
 
 [![CI](https://github.com/yuseferi/drawchi/actions/workflows/ci.yml/badge.svg)](https://github.com/yuseferi/drawchi/actions/workflows/ci.yml)
+[![Go coverage](https://img.shields.io/codecov/c/github/yuseferi/drawchi?style=flat-square&logo=codecov)](https://codecov.io/github/yuseferi/drawchi)
+[![Go Reference](https://pkg.go.dev/badge/github.com/yuseferi/drawchi/cmd/drawchi.svg)](https://pkg.go.dev/github.com/yuseferi/drawchi/cmd/drawchi)
 [![Release](https://img.shields.io/github/v/release/yuseferi/drawchi?color=6965db)](https://github.com/yuseferi/drawchi/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6965db)](LICENSE)
 [![Works offline](https://img.shields.io/badge/works-offline-6965db)](#works-wherever-you-are)
